@@ -23,6 +23,8 @@ cd /Users/abd/Desktop/Halalist
 
 # Add the remote repository (replace YOUR_USERNAME with your GitHub username)
 git remote add origin https://github.com/YOUR_USERNAME/Halalist.git
+#or
+git remote set-url origin https://PASTE_YOUR_TOKEN_HERE@github.com/SA-Ahmed24/Halalist.git
 
 # Rename branch to main (if needed)
 git branch -M main
