@@ -21,6 +21,8 @@ import { Restaurant } from '../../types';
 import { colors } from '../../utils/colors';
 import { restaurantService } from '../../services/restaurants';
 import HalalBadge from '../../components/HalalBadge';
+import FriendsLikedModal from '../../components/FriendsLikedModal';
+import Avatar from '../../components/Avatar';
 
 const { width } = Dimensions.get('window');
 
@@ -30,6 +32,7 @@ export default function RestaurantDetailScreen() {
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [loading, setLoading] = useState(true);
   const [imageIndex, setImageIndex] = useState(0);
+  const [showFriendsModal, setShowFriendsModal] = useState(false);
 
   useEffect(() => {
     loadRestaurant();
@@ -178,6 +181,50 @@ export default function RestaurantDetailScreen() {
                 {renderPriceRange(restaurant.price_range || 1)}
               </Text>
             </View>
+
+            {/* Friends who liked */}
+            {(() => {
+              const friendsList = Array.isArray(restaurant.friends_who_liked) 
+                ? restaurant.friends_who_liked 
+                : [];
+              const friendsCount = friendsList.length;
+              return friendsCount > 0 ? (
+                <TouchableOpacity
+                  style={styles.friendsBadge}
+                  onPress={() => setShowFriendsModal(true)}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.friendsContent}>
+                    {/* Avatars */}
+                    <View style={styles.avatarsContainer}>
+                      {friendsList.slice(0, 3).map((friend, index) => (
+                        <View
+                          key={friend.id}
+                          style={[
+                            styles.avatarWrapper,
+                            { marginLeft: index > 0 ? -8 : 0 },
+                          ]}
+                        >
+                          <Avatar user={friend} size={24} />
+                        </View>
+                      ))}
+                      {friendsCount > 3 && (
+                        <View style={[styles.avatarWrapper, { marginLeft: -8 }]}>
+                          <View style={styles.moreAvatars}>
+                            <Text style={styles.moreAvatarsText}>+{friendsCount - 3}</Text>
+                          </View>
+                        </View>
+                      )}
+                    </View>
+                    {/* Thumbs up and count */}
+                    <View style={styles.thumbsUpContainer}>
+                      <Text style={styles.thumbsUpIcon}>👍</Text>
+                      <Text style={styles.friendsCountText}>{friendsCount}</Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              ) : null;
+            })()}
           </View>
 
           {/* Action Buttons */}
@@ -240,23 +287,6 @@ export default function RestaurantDetailScreen() {
             )}
           </View>
 
-          {/* Friends who liked */}
-          {(() => {
-            const friendsCount = typeof restaurant.friends_who_liked === 'number' 
-              ? restaurant.friends_who_liked 
-              : parseInt(String(restaurant.friends_who_liked || '0'), 10);
-            return friendsCount > 0 ? (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>
-                  Friends who liked this ({friendsCount})
-                </Text>
-                <Text style={styles.friendsNote}>
-                  Tap to see which of your friends have liked this restaurant
-                </Text>
-              </View>
-            ) : null;
-          })()}
-
           {/* CTA Button */}
           <TouchableOpacity
             style={styles.ctaButton}
@@ -267,6 +297,16 @@ export default function RestaurantDetailScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {/* Friends Liked Modal */}
+      {restaurant && (
+        <FriendsLikedModal
+          visible={showFriendsModal}
+          friends={Array.isArray(restaurant.friends_who_liked) ? restaurant.friends_who_liked : []}
+          restaurantName={restaurant.name || 'Restaurant'}
+          onClose={() => setShowFriendsModal(false)}
+        />
+      )}
     </View>
   );
 }
@@ -463,10 +503,55 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 8,
   },
-  friendsNote: {
+  friendsBadge: {
+    backgroundColor: 'rgba(30, 41, 59, 0.9)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+    minHeight: 36,
+    alignSelf: 'flex-start',
+    marginTop: 12,
+  },
+  friendsContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  avatarsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatarWrapper: {
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+  moreAvatars: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  moreAvatarsText: {
+    color: colors.white,
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  thumbsUpContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  thumbsUpIcon: {
     fontSize: 14,
-    color: colors.textSecondary,
-    fontStyle: 'italic',
+  },
+  friendsCountText: {
+    color: colors.white,
+    fontSize: 12,
+    fontWeight: '600',
   },
   ctaButton: {
     backgroundColor: colors.primary,

@@ -28,7 +28,7 @@ class RestaurantSerializer(serializers.ModelSerializer):
         return False
     
     def get_friends_who_liked(self, obj):
-        """Count of friends who liked this restaurant"""
+        """List of friends who liked this restaurant"""
         request = self.context.get('request')
         if request and request.user.is_authenticated:
             try:
@@ -48,15 +48,38 @@ class RestaurantSerializer(serializers.ModelSerializer):
                     else:
                         friend_ids.append(from_id)
                 
-                # Count likes from friends
-                return Like.objects.filter(
+                # If no friends, return empty list
+                if not friend_ids:
+                    return []
+                
+                # Get likes from friends and return user objects
+                likes = Like.objects.filter(
                     restaurant=obj,
                     user_id__in=friend_ids
-                ).count()
+                ).select_related('user')
+                
+                # Return list of friend user objects
+                friend_users = [like.user for like in likes]
+                if friend_users:
+                    try:
+                        return UserSerializer(friend_users, many=True, context={'request': request}).data
+                    except Exception as e:
+                        # If serialization fails, return empty list to prevent crashes
+                        import traceback
+                        print(f"Error serializing friends_who_liked: {e}")
+                        print(traceback.format_exc())
+                        return []
+                return []
             except ImportError:
                 # Friendship model doesn't exist yet
-                return 0
-        return 0
+                return []
+            except Exception as e:
+                # Catch any other errors to prevent crashes
+                import traceback
+                print(f"Error in get_friends_who_liked: {e}")
+                print(traceback.format_exc())
+                return []
+        return []
 
 
 class LikeSerializer(serializers.ModelSerializer):

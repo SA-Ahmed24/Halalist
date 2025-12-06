@@ -3,7 +3,7 @@
  * Reusable card component for displaying restaurant information
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -15,6 +15,8 @@ import {
 import { Restaurant } from '../types';
 import { colors } from '../utils/colors';
 import HalalBadge from './HalalBadge';
+import Avatar from './Avatar';
+import FriendsLikedModal from './FriendsLikedModal';
 
 interface RestaurantCardProps {
   restaurant: Restaurant;
@@ -30,6 +32,8 @@ export default function RestaurantCard({
   onPress,
   onLikePress,
 }: RestaurantCardProps) {
+  const [showFriendsModal, setShowFriendsModal] = useState(false);
+
   const renderStars = (rating: number | string | undefined) => {
     const numRating = typeof rating === 'string' ? parseFloat(rating) : (rating || 0);
     if (isNaN(numRating) || numRating === 0) return '⭐';
@@ -61,16 +65,20 @@ export default function RestaurantCard({
     return 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800';
   };
 
-  // Safely get friends count
-  const getFriendsCount = () => {
-    if (typeof restaurant.friends_who_liked === 'number') {
+  // Safely get friends list
+  const getFriendsList = () => {
+    if (Array.isArray(restaurant.friends_who_liked)) {
       return restaurant.friends_who_liked;
     }
-    const parsed = parseInt(String(restaurant.friends_who_liked || '0'), 10);
-    return isNaN(parsed) ? 0 : parsed;
+    // Backward compatibility: if it's a number (old API), return empty array
+    if (typeof restaurant.friends_who_liked === 'number') {
+      return [];
+    }
+    return [];
   };
 
-  const friendsCount = getFriendsCount();
+  const friendsList = getFriendsList();
+  const friendsCount = friendsList.length;
 
   return (
     <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.9}>
@@ -93,11 +101,40 @@ export default function RestaurantCard({
         </TouchableOpacity>
         {/* Friends who liked */}
         {friendsCount > 0 && (
-          <View style={styles.friendsBadge}>
-            <Text style={styles.friendsText}>
-              {friendsCount} friend{friendsCount > 1 ? 's' : ''} liked
-            </Text>
-          </View>
+          <TouchableOpacity
+            style={styles.friendsBadge}
+            onPress={() => setShowFriendsModal(true)}
+            activeOpacity={0.8}
+          >
+            <View style={styles.friendsContent}>
+              {/* Avatars */}
+              <View style={styles.avatarsContainer}>
+                {friendsList.slice(0, 3).map((friend, index) => (
+                  <View
+                    key={friend.id}
+                    style={[
+                      styles.avatarWrapper,
+                      { marginLeft: index > 0 ? -8 : 0 },
+                    ]}
+                  >
+                    <Avatar user={friend} size={24} />
+                  </View>
+                ))}
+                {friendsCount > 3 && (
+                  <View style={[styles.avatarWrapper, { marginLeft: -8 }]}>
+                    <View style={styles.moreAvatars}>
+                      <Text style={styles.moreAvatarsText}>+{friendsCount - 3}</Text>
+                    </View>
+                  </View>
+                )}
+              </View>
+              {/* Thumbs up and count */}
+              <View style={styles.thumbsUpContainer}>
+                <Text style={styles.thumbsUpIcon}>👍</Text>
+                <Text style={styles.friendsCountText}>{friendsCount}</Text>
+              </View>
+            </View>
+          </TouchableOpacity>
         )}
       </View>
 
@@ -143,6 +180,14 @@ export default function RestaurantCard({
             </Text>
           </View>
       </View>
+
+      {/* Friends Liked Modal */}
+      <FriendsLikedModal
+        visible={showFriendsModal}
+        friends={friendsList}
+        restaurantName={restaurant.name || 'Restaurant'}
+        onClose={() => setShowFriendsModal(false)}
+      />
     </TouchableOpacity>
   );
 }
@@ -193,11 +238,48 @@ const styles = StyleSheet.create({
     bottom: 12,
     left: 12,
     backgroundColor: 'rgba(30, 41, 59, 0.9)',
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 16,
+    borderRadius: 20,
+    minHeight: 36,
   },
-  friendsText: {
+  friendsContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  avatarsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatarWrapper: {
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+  moreAvatars: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  moreAvatarsText: {
+    color: colors.white,
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  thumbsUpContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  thumbsUpIcon: {
+    fontSize: 14,
+  },
+  friendsCountText: {
     color: colors.white,
     fontSize: 12,
     fontWeight: '600',

@@ -53,7 +53,7 @@ export interface Restaurant {
   created_at: string;
   updated_at: string;
   is_liked?: boolean; // Added by frontend
-  friends_who_liked?: number; // Count of friends who liked
+  friends_who_liked?: User[]; // List of friends who liked (with profile_photo, full_name)
 }
 
 // Like Types

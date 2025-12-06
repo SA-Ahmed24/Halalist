@@ -1,6 +1,6 @@
 from rest_framework import generics, status
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from django.db.models import Q
 from .models import Restaurant, Like
@@ -11,9 +11,11 @@ class RestaurantListView(generics.ListAPIView):
     """
     List all restaurants with filtering support
     Filters: cuisine, halal_type, price_range, search query
+    Public endpoint - authentication optional (for is_liked and friends_who_liked)
     """
     serializer_class = RestaurantSerializer
     pagination_class = None  # Disable pagination for MVP
+    permission_classes = [AllowAny]  # Allow unauthenticated access
     
     def get_queryset(self):
         queryset = Restaurant.objects.all()
@@ -55,9 +57,11 @@ class RestaurantListView(generics.ListAPIView):
 class RestaurantDetailView(generics.RetrieveAPIView):
     """
     Retrieve a single restaurant by ID
+    Public endpoint - authentication optional (for is_liked and friends_who_liked)
     """
     queryset = Restaurant.objects.all()
     serializer_class = RestaurantSerializer
+    permission_classes = [AllowAny]  # Allow unauthenticated access
     
     def get_serializer_context(self):
         """Add request to serializer context"""

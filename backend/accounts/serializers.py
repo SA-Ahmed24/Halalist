@@ -9,6 +9,7 @@ class UserSerializer(serializers.ModelSerializer):
     User serializer for profile data
     """
     full_name = serializers.ReadOnlyField()
+    profile_photo = serializers.SerializerMethodField()
     
     class Meta:
         model = User
@@ -24,6 +25,19 @@ class UserSerializer(serializers.ModelSerializer):
             'created_at',
         ]
         read_only_fields = ['id', 'created_at']
+    
+    def get_profile_photo(self, obj):
+        """Return full URL for profile photo"""
+        if obj.profile_photo:
+            try:
+                request = self.context.get('request')
+                if request:
+                    return request.build_absolute_uri(obj.profile_photo.url)
+                return obj.profile_photo.url
+            except (AttributeError, ValueError):
+                # If profile_photo doesn't have a url attribute or other error
+                return None
+        return None
 
 
 class SignupSerializer(serializers.ModelSerializer):
