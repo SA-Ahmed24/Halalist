@@ -3,7 +3,7 @@
  * Main feed showing restaurants with hero section and scrollable cards
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,18 +13,77 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
+  Animated,
 } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Restaurant } from '../../types';
 import { colors } from '../../utils/colors';
 import { restaurantService } from '../../services/restaurants';
 import RestaurantCard from '../../components/RestaurantCard';
+import FoodPullToRefresh from '../../components/FoodPullToRefresh';
+import EmptyState from '../../components/EmptyState';
+import LiveActivityFeed from '../../components/LiveActivityFeed';
+import MoodCard from '../../components/MoodCard';
+import StreakBadge from '../../components/StreakBadge';
+import DailyChallenge from '../../components/DailyChallenge';
+import PersonalizedInsight from '../../components/PersonalizedInsight';
+
+const MOODS = [
+  { id: 'hungry', label: 'Empty Stomach Hungry', icon: '😤', color: '#FF5722', friendCount: 12 },
+  { id: 'date', label: 'Date Night', icon: '🌹', color: '#E91E63', friendCount: 8 },
+  { id: 'budget', label: 'Budget Eats', icon: '💰', color: '#2196F3', friendCount: 15 },
+  { id: 'healthy', label: 'Healthy-ish', icon: '🥗', color: '#4CAF50', friendCount: 6 },
+  { id: 'quick', label: 'Quick Bite', icon: '⚡', color: colors.accent, friendCount: 20 },
+  { id: 'family', label: 'Family', icon: '👨‍👩‍👧‍👦', color: '#FF9800', friendCount: 10 },
+];
 
 export default function HomeScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [selectedMood, setSelectedMood] = useState<string | null>(null);
+  
+  // Gamification state
+  const [quickPickStreak, setQuickPickStreak] = useState(5); // Example: 5 day streak
+  const [dailyChallenges, setDailyChallenges] = useState([
+    {
+      id: '1',
+      title: 'Use Quick Pick 3 times',
+      description: 'Get instant recommendations',
+      icon: '⚡',
+      progress: 1,
+      target: 3,
+      reward: '🏆',
+    },
+    {
+      id: '2',
+      title: 'Discover a new cuisine',
+      description: 'Try something different today',
+      icon: '🌍',
+      progress: 0,
+      target: 1,
+      reward: '⭐',
+    },
+    {
+      id: '3',
+      title: 'Like 5 restaurants',
+      description: 'Build your favorites list',
+      icon: '❤️',
+      progress: 2,
+      target: 5,
+      reward: '💎',
+    },
+  ]);
+  
+  
+  // Hero section animations
+  const heroFadeAnim = useRef(new Animated.Value(0)).current;
+  const heroSlideAnim = useRef(new Animated.Value(30)).current;
+  const ctaScaleAnim = useRef(new Animated.Value(0.9)).current;
 
   const loadRestaurants = async () => {
     try {
@@ -54,6 +113,31 @@ export default function HomeScreen() {
     loadRestaurants();
   }, []);
 
+  useEffect(() => {
+    if (!loading && restaurants.length > 0) {
+      // Hero section entrance animation
+      Animated.parallel([
+        Animated.timing(heroFadeAnim, {
+          toValue: 1,
+          duration: 800,
+          useNativeDriver: true,
+        }),
+        Animated.spring(heroSlideAnim, {
+          toValue: 0,
+          tension: 50,
+          friction: 8,
+          useNativeDriver: true,
+        }),
+        Animated.spring(ctaScaleAnim, {
+          toValue: 1,
+          tension: 50,
+          friction: 7,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  }, [loading, restaurants]);
+
   const handleRefresh = () => {
     setRefreshing(true);
     loadRestaurants();
@@ -81,7 +165,36 @@ export default function HomeScreen() {
   };
 
   const handleQuickPickPress = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     router.push('/(tabs)/quick-pick');
+  };
+
+  // Personalized insights (defined after handleQuickPickPress)
+  const insights = [
+    {
+      id: '1',
+      type: 'pattern' as const,
+      icon: '📊',
+      title: 'Your Pattern',
+      message: 'You usually pick Mediterranean on Fridays!',
+    },
+    {
+      id: '2',
+      type: 'suggestion' as const,
+      icon: '💡',
+      title: 'Try Quick Pick',
+      message: "You haven't used Quick Pick this week. Discover your perfect spot!",
+      actionLabel: 'Quick Pick Now',
+      onAction: handleQuickPickPress,
+    },
+  ];
+
+  const handleMoodPress = (moodId: string) => {
+    setSelectedMood(selectedMood === moodId ? null : moodId);
+    // Navigate to Quick Pick with mood pre-selected
+    setTimeout(() => {
+      router.push('/(tabs)/quick-pick');
+    }, 300);
   };
 
   if (loading) {
@@ -96,9 +209,13 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <Text style={styles.logo}>Halalist</Text>
+        <StreakBadge streak={quickPickStreak} size="small" />
       </View>
+
+      {/* Live Activity Feed - FOMO Section */}
+      <LiveActivityFeed />
 
       <ScrollView
         style={styles.scrollView}
@@ -111,30 +228,58 @@ export default function HomeScreen() {
           />
         }
       >
-        {/* Hero Section */}
-        <View style={styles.heroSection}>
-          <Text style={styles.heroTitle}>Stop scrolling, start eating</Text>
-          <Text style={styles.heroSubtitle}>
-            Discover halal restaurants tailored to your taste
-          </Text>
-          <TouchableOpacity
-            style={styles.ctaButton}
-            onPress={handleQuickPickPress}
-            activeOpacity={0.8}
+        {refreshing && <FoodPullToRefresh refreshing={refreshing} />}
+
+        {/* Daily Challenges Section */}
+        <DailyChallenge
+          challenges={dailyChallenges}
+          onChallengePress={(id) => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            // Handle challenge press - could navigate to relevant screen
+            if (id === '1') {
+              handleQuickPickPress();
+            }
+          }}
+        />
+
+        {/* Personalized Insights */}
+        {insights.map((insight) => (
+          <PersonalizedInsight key={insight.id} insight={insight} />
+        ))}
+
+        {/* Mood Selection Section */}
+        <View style={styles.moodSection}>
+          <Text style={styles.moodTitle}>What's the mood, Abdullah?</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.moodContainer}
           >
-            <Text style={styles.ctaButtonText}>Find My Perfect Spot</Text>
-          </TouchableOpacity>
+            {MOODS.map((mood) => (
+              <MoodCard
+                key={mood.id}
+                mood={mood.label}
+                icon={mood.icon}
+                color={mood.color}
+                friendCount={mood.friendCount}
+                selected={selectedMood === mood.id}
+                onPress={() => handleMoodPress(mood.id)}
+              />
+            ))}
+          </ScrollView>
         </View>
 
         {/* Restaurant Feed */}
         <View style={styles.feedSection}>
-          <Text style={styles.sectionTitle}>Restaurants Near You</Text>
+          <Text style={styles.sectionTitle}>Your Top Picks for Lunch</Text>
           {!restaurants || restaurants.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>No restaurants found</Text>
-            </View>
+            <EmptyState
+              icon="🍽️"
+              title="No Restaurants Yet"
+              message="We're working on adding more amazing halal spots near you!"
+            />
           ) : (
-            restaurants.map(restaurant => (
+            restaurants.map((restaurant) => (
               <RestaurantCard
                 key={restaurant.id}
                 restaurant={restaurant}
@@ -167,68 +312,108 @@ const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: colors.white,
-    paddingTop: 50,
     paddingBottom: 16,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    paddingHorizontal: 20,
+    borderBottomWidth: 0,
+    shadowColor: colors.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 3,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   logo: {
-    fontSize: 28,
-    fontWeight: '800',
+    fontSize: 32,
+    fontWeight: '900',
     color: colors.primary,
-    letterSpacing: 1,
+    letterSpacing: -0.5,
   },
   scrollView: {
     flex: 1,
   },
+  moodSection: {
+    paddingVertical: 24,
+    paddingHorizontal: 20,
+    backgroundColor: colors.white,
+  },
+  moodTitle: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    marginBottom: 16,
+    letterSpacing: -0.5,
+  },
+  moodContainer: {
+    paddingRight: 20,
+  },
   heroSection: {
     backgroundColor: colors.secondary,
-    padding: 24,
     marginHorizontal: 16,
-    marginTop: 16,
-    borderRadius: 16,
+    marginTop: 20,
+    marginBottom: 8,
+    borderRadius: 24,
+    overflow: 'hidden',
+    shadowColor: colors.black,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.2,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  heroContent: {
+    padding: 32,
     alignItems: 'center',
   },
+  heroEmoji: {
+    fontSize: 64,
+    marginBottom: 16,
+  },
   heroTitle: {
-    fontSize: 28,
-    fontWeight: '800',
+    fontSize: 36,
+    fontWeight: '900',
     color: colors.white,
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 12,
+    letterSpacing: -1,
+    lineHeight: 42,
   },
   heroSubtitle: {
-    fontSize: 16,
+    fontSize: 17,
     color: colors.textLight,
     textAlign: 'center',
-    marginBottom: 20,
+    marginBottom: 28,
+    lineHeight: 24,
+    fontWeight: '500',
   },
   ctaButton: {
     backgroundColor: colors.accent,
-    paddingHorizontal: 32,
-    paddingVertical: 14,
-    borderRadius: 12,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 5,
+    paddingHorizontal: 36,
+    paddingVertical: 18,
+    borderRadius: 20,
+    shadowColor: colors.accent,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    elevation: 8,
   },
   ctaButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: 18,
+    fontWeight: '800',
     color: colors.secondary,
+    letterSpacing: 0.5,
   },
   feedSection: {
     paddingTop: 24,
     paddingBottom: 32,
   },
   sectionTitle: {
-    fontSize: 22,
-    fontWeight: '700',
+    fontSize: 26,
+    fontWeight: '800',
     color: colors.textPrimary,
-    marginHorizontal: 16,
-    marginBottom: 16,
+    marginHorizontal: 20,
+    marginBottom: 20,
+    letterSpacing: -0.5,
   },
   emptyContainer: {
     padding: 40,

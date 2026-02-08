@@ -21,7 +21,9 @@ import { useRouter } from 'expo-router';
 import { Restaurant } from '../../types';
 import { colors } from '../../utils/colors';
 import { restaurantService, RestaurantFilters } from '../../services/restaurants';
-import RestaurantCard from '../../components/RestaurantCard';
+import SwipeableRestaurantCard from '../../components/SwipeableRestaurantCard';
+import AnimatedChip from '../../components/AnimatedChip';
+import EmptyState from '../../components/EmptyState';
 
 const HALAL_TYPES = [
   { value: 'hand_slaughter', label: 'Hand Slaughter' },
@@ -151,23 +153,13 @@ export default function SearchScreen() {
             contentContainerStyle={styles.filterChipsRow}
           >
             {CUISINE_TYPES.map(cuisine => (
-              <TouchableOpacity
+              <AnimatedChip
                 key={cuisine}
-                style={[
-                  styles.filterChip,
-                  filters.cuisine === cuisine && styles.filterChipActive,
-                ]}
+                label={cuisine}
+                selected={filters.cuisine === cuisine}
                 onPress={() => handleFilterChange('cuisine', cuisine)}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    filters.cuisine === cuisine && styles.filterChipTextActive,
-                  ]}
-                >
-                  {cuisine}
-                </Text>
-              </TouchableOpacity>
+                style={{ marginRight: 8 }}
+              />
             ))}
           </ScrollView>
         </View>
@@ -181,23 +173,13 @@ export default function SearchScreen() {
             contentContainerStyle={styles.filterChipsRow}
           >
             {HALAL_TYPES.map(type => (
-              <TouchableOpacity
+              <AnimatedChip
                 key={type.value}
-                style={[
-                  styles.filterChip,
-                  filters.halal_type === type.value && styles.filterChipActive,
-                ]}
+                label={type.label}
+                selected={filters.halal_type === type.value}
                 onPress={() => handleFilterChange('halal_type', type.value)}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    filters.halal_type === type.value && styles.filterChipTextActive,
-                  ]}
-                >
-                  {type.label}
-                </Text>
-              </TouchableOpacity>
+                style={{ marginRight: 8 }}
+              />
             ))}
           </ScrollView>
         </View>
@@ -211,23 +193,13 @@ export default function SearchScreen() {
             contentContainerStyle={styles.filterChipsRow}
           >
             {PRICE_RANGES.map(range => (
-              <TouchableOpacity
+              <AnimatedChip
                 key={range.value}
-                style={[
-                  styles.filterChip,
-                  filters.price_range === range.value && styles.filterChipActive,
-                ]}
+                label={range.label}
+                selected={filters.price_range === range.value}
                 onPress={() => handleFilterChange('price_range', range.value)}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    filters.price_range === range.value && styles.filterChipTextActive,
-                  ]}
-                >
-                  {range.label}
-                </Text>
-              </TouchableOpacity>
+                style={{ marginRight: 8 }}
+              />
             ))}
           </ScrollView>
         </View>
@@ -252,20 +224,22 @@ export default function SearchScreen() {
         <FlatList
           data={restaurants}
           keyExtractor={item => item.id.toString()}
-          renderItem={({ item }) => (
-            <RestaurantCard
+          renderItem={({ item, index }) => (
+            <SwipeableRestaurantCard
               restaurant={item}
               onPress={() => handleRestaurantPress(item)}
               onLikePress={() => handleLikePress(item)}
+              index={index}
             />
           )}
           contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 20 }]}
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>No restaurants found</Text>
-              <Text style={styles.emptySubtext}>
-                Try adjusting your filters or search query
-              </Text>
+            <View style={{ padding: 20 }}>
+              <EmptyState
+                icon="🔍"
+                title="No Results Found"
+                message="Try adjusting your filters or search for something else!"
+              />
             </View>
           }
         />

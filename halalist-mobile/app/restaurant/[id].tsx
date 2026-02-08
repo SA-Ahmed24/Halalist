@@ -3,7 +3,7 @@
  * Shows full details of a restaurant including photos, description, popular dishes, etc.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -15,7 +15,9 @@ import {
   Alert,
   Linking,
   Dimensions,
+  Animated,
 } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Restaurant } from '../../types';
 import { colors } from '../../utils/colors';
@@ -23,6 +25,7 @@ import { restaurantService } from '../../services/restaurants';
 import HalalBadge from '../../components/HalalBadge';
 import FriendsLikedModal from '../../components/FriendsLikedModal';
 import Avatar from '../../components/Avatar';
+import CelebrationAnimation from '../../components/CelebrationAnimation';
 
 const { width } = Dimensions.get('window');
 
@@ -33,10 +36,25 @@ export default function RestaurantDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [imageIndex, setImageIndex] = useState(0);
   const [showFriendsModal, setShowFriendsModal] = useState(false);
+  const [showCelebration, setShowCelebration] = useState(false);
+  const fadeAnim = useRef(new Animated.Value(1)).current;
+  const slideAnim = useRef(new Animated.Value(0)).current;
+  const contentFadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     loadRestaurant();
   }, [id]);
+
+  useEffect(() => {
+    if (restaurant) {
+      // Content entrance animation
+      Animated.timing(contentFadeAnim, {
+        toValue: 1,
+        duration: 600,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [restaurant]);
 
   const loadRestaurant = async () => {
     if (!id) return;
@@ -54,9 +72,19 @@ export default function RestaurantDetailScreen() {
 
   const handleLikePress = async () => {
     if (!restaurant) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
       const result = await restaurantService.toggleLike(restaurant.id);
+      const wasLiked = restaurant.is_liked === true || restaurant.is_liked === 'true';
+      const nowLiked = result.is_liked;
+      
       setRestaurant({ ...restaurant, is_liked: result.is_liked });
+      
+      // Show celebration if just liked
+      if (!wasLiked && nowLiked) {
+        setShowCelebration(true);
+        setTimeout(() => setShowCelebration(false), 2500);
+      }
     } catch (error: any) {
       console.error('Error toggling like:', error);
       Alert.alert('Error', 'Failed to update like.');
@@ -141,7 +169,14 @@ export default function RestaurantDetailScreen() {
         </View>
 
         {/* Content */}
-        <View style={styles.content}>
+        <Animated.View
+          style={[
+            styles.content,
+            {
+              opacity: contentFadeAnim,
+            },
+          ]}
+        >
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.titleRow}>
@@ -295,8 +330,11 @@ export default function RestaurantDetailScreen() {
           >
             <Text style={styles.ctaButtonText}>Get Directions</Text>
           </TouchableOpacity>
-        </View>
+        </Animated.View>
       </ScrollView>
+
+      {/* Celebration Animation */}
+      <CelebrationAnimation visible={showCelebration} />
 
       {/* Friends Liked Modal */}
       {restaurant && (

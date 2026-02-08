@@ -1,20 +1,82 @@
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Animated } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../utils/colors';
+import { restaurantService } from '../../services/restaurants';
+import AnimatedStat from '../../components/AnimatedStat';
+import Avatar from '../../components/Avatar';
+import AchievementBadge from '../../components/AchievementBadge';
+import StreakBadge from '../../components/StreakBadge';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, logout } = useAuth();
+  const [likedCount, setLikedCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [quickPickStreak, setQuickPickStreak] = useState(5);
+  
+  const achievements = [
+    {
+      icon: '⚡',
+      title: 'Quick Pick Master',
+      description: 'Used Quick Pick 10 times',
+      unlocked: true,
+    },
+    {
+      icon: '❤️',
+      title: 'Food Lover',
+      description: 'Liked 25 restaurants',
+      unlocked: likedCount >= 25,
+      progress: likedCount,
+      maxProgress: 25,
+    },
+    {
+      icon: '🌍',
+      title: 'Explorer',
+      description: 'Tried 5 different cuisines',
+      unlocked: false,
+      progress: 3,
+      maxProgress: 5,
+    },
+    {
+      icon: '👥',
+      title: 'Social Butterfly',
+      description: 'Added 5 friends',
+      unlocked: false,
+      progress: 2,
+      maxProgress: 5,
+    },
+  ];
+
+  useEffect(() => {
+    loadStats();
+  }, []);
+
+  const loadStats = async () => {
+    try {
+      // Get all restaurants and count liked ones
+      const restaurants = await restaurantService.getRestaurants();
+      const liked = restaurants.filter(r => r.is_liked === true || r.is_liked === 'true');
+      setLikedCount(liked.length);
+    } catch (error) {
+      console.error('Error loading stats:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleLogout = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     await logout();
     router.replace('/(auth)/login');
   };
 
   const handleEditPreferences = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     router.push('/(auth)/onboarding');
   };
 
@@ -31,22 +93,63 @@ export default function ProfileScreen() {
 
         {user && (
           <View style={styles.profileSection}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>
-                {(user.first_name?.[0] || user.email[0]).toUpperCase()}
-              </Text>
-            </View>
+            <Avatar user={user} size={100} />
             <Text style={styles.name}>
               {user.full_name || `${user.first_name} ${user.last_name}`}
             </Text>
             <Text style={styles.email}>{user.email}</Text>
+            
+            {/* Quick Pick Streak */}
+            <View style={styles.streakContainer}>
+              <StreakBadge streak={quickPickStreak} size="medium" />
+            </View>
           </View>
         )}
+
+        {/* Stats Section */}
+        {!loading && (
+          <View style={styles.statsSection}>
+            <Text style={styles.statsTitle}>Your Stats 📊</Text>
+            <View style={styles.statsRow}>
+              <AnimatedStat
+                value={likedCount}
+                label="Liked Restaurants"
+                icon="❤️"
+                color={colors.primary}
+              />
+              <AnimatedStat
+                value={0}
+                label="Friends"
+                icon="👥"
+                color={colors.accent}
+              />
+            </View>
+          </View>
+        )}
+
+        {/* Achievements Section */}
+        <View style={styles.achievementsSection}>
+          <Text style={styles.achievementsTitle}>Achievements 🏆</Text>
+          <View style={styles.achievementsGrid}>
+            {achievements.map((achievement, index) => (
+              <AchievementBadge
+                key={index}
+                icon={achievement.icon}
+                title={achievement.title}
+                description={achievement.description}
+                unlocked={achievement.unlocked}
+                progress={achievement.progress}
+                maxProgress={achievement.maxProgress}
+              />
+            ))}
+          </View>
+        </View>
 
         <View style={styles.section}>
           <TouchableOpacity
             style={styles.menuButton}
             onPress={handleEditPreferences}
+            activeOpacity={0.7}
           >
             <Text style={styles.menuButtonIcon}>⚙️</Text>
             <Text style={styles.menuButtonText}>Edit Preferences</Text>
@@ -54,7 +157,11 @@ export default function ProfileScreen() {
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+        <TouchableOpacity
+          style={styles.logoutButton}
+          onPress={handleLogout}
+          activeOpacity={0.8}
+        >
           <Text style={styles.logoutText}>Logout</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -88,19 +195,39 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  avatar: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
+  streakContainer: {
+    marginTop: 20,
   },
-  avatarText: {
-    fontSize: 40,
-    fontWeight: '700',
-    color: colors.white,
+  achievementsSection: {
+    marginBottom: 32,
+  },
+  achievementsTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  achievementsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    marginHorizontal: -8,
+  },
+  statsSection: {
+    marginBottom: 32,
+  },
+  statsTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  statsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginHorizontal: -8,
   },
   name: {
     fontSize: 24,

@@ -3,7 +3,7 @@
  * AI-powered restaurant recommendation based on saved preferences or current mood
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,7 +13,9 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  Animated,
 } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../utils/colors';
@@ -23,6 +25,9 @@ import { preferencesService } from '../../services/preferences';
 import { useAuth } from '../../context/AuthContext';
 import RestaurantCard from '../../components/RestaurantCard';
 import { Restaurant, UserPreferences } from '../../types';
+import FoodJourneyAnimation from '../../components/FoodJourneyAnimation';
+import CelebrationAnimation from '../../components/CelebrationAnimation';
+import AnimatedChip from '../../components/AnimatedChip';
 
 const CUISINE_OPTIONS = [
   'Pakistani', 'Indian', 'Turkish', 'Lebanese', 'Middle Eastern',
@@ -65,8 +70,35 @@ export default function QuickPickScreen() {
   // Results
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<QuickPickResponse | null>(null);
+  const [showCelebration, setShowCelebration] = useState(false);
+  const [journeyComplete, setJourneyComplete] = useState(false);
+  
+  // Landing page animations
+  const landingFadeAnim = useRef(new Animated.Value(0)).current;
+  const buttonScaleAnim = useRef(new Animated.Value(0.9)).current;
+
+  useEffect(() => {
+    // Landing page entrance animation
+    if (showLandingPage) {
+      Animated.parallel([
+        Animated.timing(landingFadeAnim, {
+          toValue: 1,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+        Animated.spring(buttonScaleAnim, {
+          toValue: 1,
+          tension: 50,
+          friction: 7,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  }, [showLandingPage]);
 
   const handleStartQuickPick = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    
     // Hide landing page and start loading
     setShowLandingPage(false);
     setLoadingPreferences(true);
@@ -121,6 +153,12 @@ export default function QuickPickScreen() {
       setResults(response);
       setShowCurrentMoodSection(true); // Show current mood section after results
       setShowCurrentMoodForm(false); // Hide form after getting results
+      
+      // Show celebration if high score
+      if (response.results.length > 0 && response.results[0].score > 80) {
+        setShowCelebration(true);
+        setTimeout(() => setShowCelebration(false), 3000);
+      }
     } catch (error: any) {
       console.error('Error getting recommendations:', error);
       Alert.alert('Error', 'Failed to get recommendations. Please try again.');
@@ -157,6 +195,12 @@ export default function QuickPickScreen() {
       });
       setResults(response);
       setShowCurrentMoodForm(false); // Hide form after getting results
+      
+      // Show celebration if high score
+      if (response.results.length > 0 && response.results[0].score > 80) {
+        setShowCelebration(true);
+        setTimeout(() => setShowCelebration(false), 3000);
+      }
     } catch (error: any) {
       console.error('Error getting recommendations:', error);
       Alert.alert('Error', 'Failed to get recommendations. Please try again.');
@@ -230,14 +274,24 @@ export default function QuickPickScreen() {
   if (showLandingPage) {
     return (
       <View style={[styles.container, styles.landingContainer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <View style={styles.landingContent}>
+        <Animated.View
+          style={[
+            styles.landingContent,
+            {
+              opacity: landingFadeAnim,
+            },
+          ]}
+        >
           <View style={styles.landingHeader}>
-            <Text style={styles.landingEmoji}>🍽️</Text>
+            <Text style={styles.landingEmoji}>⚡</Text>
             <Text style={styles.landingTitle}>Quick Pick</Text>
             <Text style={styles.landingSubtitle}>
-              Stop scrolling, start eating! Get instant AI-powered recommendations.
+              Stop scrolling, start eating!{'\n'}Get instant AI-powered recommendations.
             </Text>
           </View>
+
+          {/* Food Journey Animation */}
+          <FoodJourneyAnimation onComplete={() => setJourneyComplete(true)} />
 
           <View style={styles.landingFeatures}>
             <View style={styles.featureItem}>
@@ -254,18 +308,25 @@ export default function QuickPickScreen() {
             </View>
           </View>
 
-          <View style={styles.landingButtons}>
+          <Animated.View
+            style={[
+              styles.landingButtons,
+              {
+                transform: [{ scale: buttonScaleAnim }],
+              },
+            ]}
+          >
             <TouchableOpacity
               style={[styles.landingButton, (loadingPreferences || loading) && styles.landingButtonDisabled]}
               onPress={handleStartQuickPick}
               disabled={loadingPreferences || loading}
-              activeOpacity={0.8}
+              activeOpacity={0.85}
             >
               {(loadingPreferences || loading) ? (
                 <ActivityIndicator color={colors.secondary} />
               ) : (
                 <>
-                  <Text style={styles.landingButtonText}>Find My Perfect Spot</Text>
+                  <Text style={styles.landingButtonText}>🍽️ Find My Perfect Spot</Text>
                   <Text style={styles.landingButtonArrow}>→</Text>
                 </>
               )}
@@ -273,14 +334,17 @@ export default function QuickPickScreen() {
 
             <TouchableOpacity
               style={styles.landingButtonSecondary}
-              onPress={handleStartCurrentMood}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                handleStartCurrentMood();
+              }}
               disabled={loadingPreferences || loading}
               activeOpacity={0.8}
             >
-              <Text style={styles.landingButtonSecondaryText}>Search by Current Mood</Text>
+              <Text style={styles.landingButtonSecondaryText}>🎯 Search by Current Mood</Text>
             </TouchableOpacity>
-          </View>
-        </View>
+          </Animated.View>
+        </Animated.View>
       </View>
     );
   }
@@ -332,23 +396,12 @@ export default function QuickPickScreen() {
             <Text style={styles.sectionTitle}>What cuisine?</Text>
             <View style={styles.chipsContainer}>
               {CUISINE_OPTIONS.map(cuisine => (
-                <TouchableOpacity
+                <AnimatedChip
                   key={cuisine}
-                  style={[
-                    styles.chip,
-                    currentMoodCuisines.includes(cuisine) && styles.chipActive,
-                  ]}
+                  label={cuisine}
+                  selected={currentMoodCuisines.includes(cuisine)}
                   onPress={() => toggleCuisine(cuisine)}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      currentMoodCuisines.includes(cuisine) && styles.chipTextActive,
-                    ]}
-                  >
-                    {cuisine}
-                  </Text>
-                </TouchableOpacity>
+                />
               ))}
             </View>
           </View>
@@ -473,6 +526,9 @@ export default function QuickPickScreen() {
             <View key={item.restaurant.id} style={styles.resultCard}>
               <View style={styles.resultBadge}>
                 <Text style={styles.resultBadgeText}>#{index + 1} Pick</Text>
+                {item.score > 80 && (
+                  <Text style={styles.perfectMatchBadge}>✨ Perfect Match!</Text>
+                )}
               </View>
               <RestaurantCard
                 restaurant={item.restaurant}
@@ -485,6 +541,9 @@ export default function QuickPickScreen() {
               </View>
             </View>
           ))}
+          
+          {/* Celebration Animation */}
+          <CelebrationAnimation visible={showCelebration} />
 
           <TouchableOpacity
             style={styles.pickAgainButton}
@@ -728,6 +787,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: colors.secondary,
+  },
+  perfectMatchBadge: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.secondary,
+    marginTop: 2,
   },
   explanationBox: {
     backgroundColor: colors.white,
