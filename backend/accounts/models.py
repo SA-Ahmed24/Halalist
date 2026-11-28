@@ -1,65 +1,52 @@
+from django.contrib.auth.models import AbstractUser
 from django.db import models
-from django.contrib.auth.models import AbstractUser, BaseUserManager
-from django.core.validators import RegexValidator
 
 
-class UserManager(BaseUserManager):
+class CustomUser(AbstractUser):
     """
-    Custom user manager where email is the unique identifier
+    Custom user model extending Django's AbstractUser with additional fields
+    for Halalist-specific functionality like taste preferences and onboarding state.
     """
-    def create_user(self, email, password=None, **extra_fields):
-        if not email:
-            raise ValueError('The Email field must be set')
-        email = self.normalize_email(email)
-        user = self.model(email=email, **extra_fields)
-        user.set_password(password)
-        user.save(using=self._db)
-        return user
-
-    def create_superuser(self, email, password=None, **extra_fields):
-        extra_fields.setdefault('is_staff', True)
-        extra_fields.setdefault('is_superuser', True)
-
-        if extra_fields.get('is_staff') is not True:
-            raise ValueError('Superuser must have is_staff=True.')
-        if extra_fields.get('is_superuser') is not True:
-            raise ValueError('Superuser must have is_superuser=True.')
-
-        return self.create_user(email, password, **extra_fields)
-
-
-class User(AbstractUser):
-    """
-    Extended User model with additional profile fields
-    """
-    # Use email as username instead of default username field
-    username = None
     email = models.EmailField(unique=True)
-    
-    profile_photo = models.ImageField(upload_to='profile_photos/', blank=True, null=True)
-    phone_number = models.CharField(
-        max_length=20,
+    phone = models.CharField(max_length=20, blank=True, null=True)
+    profile_photo = models.ImageField(upload_to='profiles/', blank=True, null=True)
+
+    # Taste signature: list of top 3 cuisines preferred by user
+    taste_signature = models.JSONField(default=list, blank=True)
+
+    # Taste score: numerical representation of user's taste preferences (0.0 - 1.0)
+    taste_score = models.FloatField(default=0.0)
+
+    # Onboarding status and preferences
+    onboarding_complete = models.BooleanField(default=False)
+    onboarding_prefs = models.JSONField(
+        default=dict,
         blank=True,
-        null=True,
-        validators=[RegexValidator(regex=r'^\+?1?\d{9,15}$', message="Phone number must be entered in the format: '+999999999'. Up to 15 digits allowed.")]
+        help_text="Stores onboarding preferences: cuisines, dietary restrictions, price range, occasions"
     )
-    location = models.CharField(max_length=100, blank=True, null=True)  # City name
-    bio = models.TextField(blank=True, default='')
-    is_restaurant_owner = models.BooleanField(default=False)
+
+    # Authentication provider (email, Google, Apple)
+    auth_provider = models.CharField(
+        max_length=20,
+        default='email',
+        choices=[
+            ('email', 'Email'),
+            ('google', 'Google'),
+            ('apple', 'Apple'),
+        ]
+    )
+
+    # Timestamps for tracking account lifecycle
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     USERNAME_FIELD = 'email'
-    REQUIRED_FIELDS = ['first_name', 'last_name']
-    objects = UserManager()
+    REQUIRED_FIELDS = ['username']
 
     class Meta:
-        db_table = 'users'
+        verbose_name = 'Custom User'
+        verbose_name_plural = 'Custom Users'
         ordering = ['-created_at']
 
     def __str__(self):
         return self.email
-
-    @property
-    def full_name(self):
-        return f"{self.first_name} {self.last_name}".strip()

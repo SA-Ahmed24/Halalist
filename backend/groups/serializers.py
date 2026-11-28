@@ -1,162 +1,246 @@
 from rest_framework import serializers
-from django.db.models import Count, Q
-from django.utils import timezone
-from datetime import timedelta
-from .models import Group, GroupMembership, Outing, OutingAttendee
-from accounts.serializers import UserSerializer
-from restaurants.serializers import RestaurantSerializer
+from django.db.models import Q
+from .models import Group, GroupMembership, Outing, OutingRSVP, OutingVerdict
+from restaurants.serializers import RestaurantListSerializer
+from accounts.models import CustomUser
 
 
-class GroupMemberSerializer(serializers.Serializer):
-    """Serializer for group members with role information"""
-    id = serializers.IntegerField()
-    email = serializers.EmailField()
-    first_name = serializers.CharField()
-    last_name = serializers.CharField()
-    role = serializers.CharField()
-    profile_photo = serializers.URLField(allow_null=True)
-
-    def to_representation(self, instance):
-        """Convert GroupMembership to member data"""
-        if isinstance(instance, GroupMembership):
-            user = instance.user
-            return {
-                'id': user.id,
-                'email': user.email,
-                'first_name': user.first_name,
-                'last_name': user.last_name,
-                'role': instance.role,
-                'profile_photo': user.profile_photo.url if user.profile_photo else None,
-            }
-        return instance
+class UserBasicSerializer(serializers.ModelSerializer):
+    """Basic user information for nested serializers."""
+    class Meta:
+        model = CustomUser
+        fields = ['id', 'username', 'email', 'profile_photo']
 
 
-class OutingAttendeeSerializer(serializers.ModelSerializer):
-    """Serializer for outing attendees"""
-    user = UserSerializer(read_only=True)
+class GroupMembershipSerializer(serializers.ModelSerializer):
+    """Serializer for group members with role information."""
+    user = UserBasicSerializer(read_only=True)
 
     class Meta:
-        model = OutingAttendee
-        fields = ['id', 'user', 'joined_at']
-        read_only_fields = ['joined_at']
+        model = GroupMembership
+        fields = ['id', 'user', 'role', 'joined_at']
+        read_only_fields = ['id', 'joined_at']
 
 
-class OutingSerializer(serializers.ModelSerializer):
-    """Serializer for Outing model with restaurant and attendees"""
-    restaurant = RestaurantSerializer(read_only=True)
-    attendees = serializers.SerializerMethodField()
-    created_by = UserSerializer(read_only=True)
-    attendee_count = serializers.SerializerMethodField()
+class GroupListSerializer(serializers.ModelSerializer):
+    """Serializer for listing groups."""
+    created_by = UserBasicSerializer(read_only=True)
+    members_count = serializers.SerializerMethodField()
+    user_role = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Group
+        fields = [
+            'id', 'name', 'description', 'photo', 'created_by',
+            'members_count', 'user_role', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at', 'created_by']
+
+    def get_members_count(self, obj):
+        return obj.members.count()
+
+    def get_user_role(self, obj):
+        """Get current user's role in this group."""
+        request = self.context.get('request')
+        if request and request.user.is_authenticated:
+            membership = obj.memberships.filter(user=request.user).first()
+            return membership.role if membership else None
+        return None
+
+
+class GroupDetailSerializer(serializers.ModelSerializer):
+    """Full serializer for group detail view."""
+    created_by = UserBasicSerializer(read_only=True)
+    members = GroupMembershipSerializer(
+        source='memberships',
+        many=True,
+        read_only=True
+    )
+    members_count = serializers.SerializerMethodField()
+    user_role = serializers.SerializerMethodField()
+    outings_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Group
+        fields = [
+            'id', 'name', 'description', 'photo', 'created_by',
+            'members', 'members_count', 'user_role', 'outings_count',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at', 'created_by', 'members']
+
+    def get_members_count(self, obj):
+        return obj.members.count()
+
+    def get_user_role(self, obj):
+        request = self.context.get('request')
+        if request and request.user.is_authenticated:
+            membership = obj.memberships.filter(user=request.user).first()
+            return membership.role if membership else None
+        return None
+
+    def get_outings_count(self, obj):
+        return obj.outings.count()
+
+
+class GroupCreateSerializer(serializers.ModelSerializer):
+    """Serializer for creating a new group."""
+    class Meta:
+        model = Group
+        fields = ['name', 'description', 'photo']
+
+    def create(self, validated_data):
+        request = self.context.get('request')
+        group = Group.objects.create(
+            created_by=request.user,
+            **validated_data
+        )
+        # Add creator as admin
+        GroupMembership.objects.create(
+            group=group,
+            user=request.user,
+            role='admin'
+        )
+        return group
+
+
+class OutingRSVPSerializer(serializers.ModelSerializer):
+    """Serializer for outing RSVP responses."""
+    user = UserBasicSerializer(read_only=True)
+
+    class Meta:
+        model = OutingRSVP
+        fields = ['id', 'user', 'status', 'created_at']
+        read_only_fields = ['id', 'created_at', 'user']
+
+
+class OutingVerdictSerializer(serializers.ModelSerializer):
+    """Serializer for outing verdicts/reviews."""
+    user = UserBasicSerializer(read_only=True)
+
+    class Meta:
+        model = OutingVerdict
+        fields = ['id', 'user', 'verdict', 'rating', 'created_at']
+        read_only_fields = ['id', 'created_at', 'user']
+
+    def validate_rating(self, value):
+        if not (1.0 <= value <= 5.0):
+            raise serializers.ValidationError(
+                "Rating must be between 1.0 and 5.0"
+            )
+        return value
+
+
+class OutingListSerializer(serializers.ModelSerializer):
+    """Serializer for listing outings."""
+    created_by = UserBasicSerializer(read_only=True)
+    restaurant = RestaurantListSerializer(read_only=True)
+    rsvp_count = serializers.SerializerMethodField()
+    attending_count = serializers.SerializerMethodField()
+    user_rsvp_status = serializers.SerializerMethodField()
 
     class Meta:
         model = Outing
         fields = [
-            'id', 'group', 'restaurant', 'title', 'description', 'outing_date',
-            'photo', 'status', 'created_by', 'created_at', 'updated_at',
-            'attendees', 'attendee_count'
+            'id', 'title', 'date', 'status', 'restaurant',
+            'created_by', 'group_photo', 'rsvp_count', 'attending_count',
+            'user_rsvp_status', 'created_at', 'updated_at'
         ]
-        read_only_fields = ['created_at', 'updated_at', 'created_by']
+        read_only_fields = ['id', 'created_at', 'updated_at', 'created_by']
 
-    def get_attendees(self, obj):
-        """Get list of attendees for the outing"""
-        attendee_records = obj.attendee_records.all()
-        return OutingAttendeeSerializer(attendee_records, many=True).data
+    def get_rsvp_count(self, obj):
+        return obj.rsvps.count()
 
-    def get_attendee_count(self, obj):
-        """Get count of attendees"""
-        return obj.attendee_records.count()
+    def get_attending_count(self, obj):
+        return obj.rsvps.filter(status='going').count()
 
-
-class OutingCreateSerializer(serializers.Serializer):
-    """Serializer for creating a new outing"""
-    group_id = serializers.IntegerField()
-    restaurant_id = serializers.IntegerField()
-    title = serializers.CharField(max_length=200)
-    description = serializers.CharField(required=False, allow_blank=True)
-    outing_date = serializers.DateTimeField()
+    def get_user_rsvp_status(self, obj):
+        request = self.context.get('request')
+        if request and request.user.is_authenticated:
+            rsvp = obj.rsvps.filter(user=request.user).first()
+            return rsvp.status if rsvp else None
+        return None
 
 
-class GroupSerializer(serializers.ModelSerializer):
-    """Serializer for Group model with members and outing stats"""
-    members = serializers.SerializerMethodField()
-    member_count = serializers.SerializerMethodField()
-    recent_outings_count = serializers.SerializerMethodField()
-    last_outing_date = serializers.SerializerMethodField()
-    owner = UserSerializer(read_only=True)
+class OutingDetailSerializer(serializers.ModelSerializer):
+    """Full serializer for outing detail view."""
+    created_by = UserBasicSerializer(read_only=True)
+    restaurant = RestaurantListSerializer(read_only=True)
+    rsvps = OutingRSVPSerializer(many=True, read_only=True)
+    verdicts = OutingVerdictSerializer(many=True, read_only=True)
+    user_rsvp_status = serializers.SerializerMethodField()
+    user_verdict = serializers.SerializerMethodField()
 
     class Meta:
-        model = Group
+        model = Outing
         fields = [
-            'id', 'name', 'description', 'photo', 'owner', 'created_at', 'updated_at',
-            'members', 'member_count', 'recent_outings_count', 'last_outing_date'
+            'id', 'title', 'date', 'status', 'restaurant', 'group',
+            'created_by', 'group_photo', 'rsvps', 'verdicts',
+            'user_rsvp_status', 'user_verdict', 'created_at', 'updated_at'
         ]
-        read_only_fields = ['created_at', 'updated_at']
+        read_only_fields = [
+            'id', 'created_at', 'updated_at', 'created_by', 'group', 'rsvps', 'verdicts'
+        ]
 
-    def get_members(self, obj):
-        """Get list of members with their roles"""
-        memberships = obj.memberships.all()
-        return GroupMemberSerializer(memberships, many=True).data
+    def get_user_rsvp_status(self, obj):
+        request = self.context.get('request')
+        if request and request.user.is_authenticated:
+            rsvp = obj.rsvps.filter(user=request.user).first()
+            return rsvp.status if rsvp else None
+        return None
 
-    def get_member_count(self, obj):
-        """Get total member count"""
-        return obj.memberships.count()
-
-    def get_recent_outings_count(self, obj):
-        """Get count of recent outings (last 30 days)"""
-        thirty_days_ago = timezone.now() - timedelta(days=30)
-        return obj.outings.filter(outing_date__gte=thirty_days_ago).count()
-
-    def get_last_outing_date(self, obj):
-        """Get the date of the most recent outing"""
-        last_outing = obj.outings.order_by('-outing_date').first()
-        return last_outing.outing_date if last_outing else None
+    def get_user_verdict(self, obj):
+        request = self.context.get('request')
+        if request and request.user.is_authenticated:
+            verdict = obj.verdicts.filter(user=request.user).first()
+            return OutingVerdictSerializer(verdict).data if verdict else None
+        return None
 
 
-class GroupCreateSerializer(serializers.Serializer):
-    """Serializer for creating a new group"""
-    name = serializers.CharField(max_length=100)
-    description = serializers.CharField(required=False, allow_blank=True)
-    member_ids = serializers.ListField(
-        child=serializers.IntegerField(),
-        required=False,
-        allow_empty=True
-    )
-
-    def validate_name(self, value):
-        """Validate group name is not empty"""
-        if not value or not value.strip():
-            raise serializers.ValidationError("Group name cannot be empty")
-        return value.strip()
-
-
-class GroupDetailSerializer(serializers.ModelSerializer):
-    """Detailed serializer for group with all information"""
-    members = serializers.SerializerMethodField()
-    member_count = serializers.SerializerMethodField()
-    recent_outings = serializers.SerializerMethodField()
-    owner = UserSerializer(read_only=True)
+class OutingCreateSerializer(serializers.ModelSerializer):
+    """Serializer for creating an outing."""
+    restaurant_id = serializers.IntegerField(required=False, allow_null=True)
 
     class Meta:
-        model = Group
-        fields = [
-            'id', 'name', 'description', 'photo', 'owner', 'created_at', 'updated_at',
-            'members', 'member_count', 'recent_outings'
-        ]
-        read_only_fields = ['created_at', 'updated_at']
+        model = Outing
+        fields = ['title', 'date', 'restaurant_id', 'group_photo']
 
-    def get_members(self, obj):
-        """Get list of members with their roles"""
-        memberships = obj.memberships.all()
-        return GroupMemberSerializer(memberships, many=True).data
+    def validate_restaurant_id(self, value):
+        if value is not None:
+            from restaurants.models import Restaurant
+            if not Restaurant.objects.filter(id=value).exists():
+                raise serializers.ValidationError("Restaurant not found")
+        return value
 
-    def get_member_count(self, obj):
-        """Get total member count"""
-        return obj.memberships.count()
+    def create(self, validated_data):
+        request = self.context.get('request')
+        group = self.context.get('group')
+        restaurant_id = validated_data.pop('restaurant_id', None)
 
-    def get_recent_outings(self, obj):
-        """Get recent outings (next 30 days)"""
-        thirty_days_from_now = timezone.now() + timedelta(days=30)
-        outings = obj.outings.filter(
-            outing_date__lte=thirty_days_from_now
-        ).order_by('-outing_date')[:5]
-        return OutingSerializer(outings, many=True, context=self.context).data
+        outing = Outing.objects.create(
+            group=group,
+            created_by=request.user,
+            restaurant_id=restaurant_id,
+            **validated_data
+        )
+        # Creator automatically RSVPs as going
+        OutingRSVP.objects.create(
+            outing=outing,
+            user=request.user,
+            status='going'
+        )
+        return outing
+
+
+class GroupMomentSerializer(serializers.Serializer):
+    """
+    Serializer for Group Moments: completed outings with verdicts,
+    restaurant info, and group photos.
+    """
+    outing_id = serializers.IntegerField()
+    title = serializers.CharField()
+    date = serializers.DateTimeField()
+    restaurant = RestaurantListSerializer()
+    group_photo = serializers.ImageField()
+    verdicts = OutingVerdictSerializer(many=True)
+    attendees = UserBasicSerializer(many=True)

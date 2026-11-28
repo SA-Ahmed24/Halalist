@@ -1,18 +1,20 @@
-from django.urls import path
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
 from .views import (
-    FriendListView,
-    search_friends,
-    send_friend_request,
-    accept_friend_request,
-    get_pending_requests,
-    get_friend_liked_restaurants,
+    FriendManagementViewSet, TasteCardViewSet, CravingViewSet,
+    FlavorTrailView, TasteCompatibilityView
 )
 
+router = DefaultRouter()
+router.register(r'friends', FriendManagementViewSet, basename='friend')
+router.register(r'taste-cards', TasteCardViewSet, basename='taste-card')
+router.register(r'cravings', CravingViewSet, basename='craving')
+
 urlpatterns = [
-    path('', FriendListView.as_view(), name='friend-list'),
-    path('search/', search_friends, name='friend-search'),
-    path('request/', send_friend_request, name='friend-request'),
-    path('accept/<int:friendship_id>/', accept_friend_request, name='friend-accept'),
-    path('pending/', get_pending_requests, name='friend-pending'),
-    path('<int:friend_id>/liked-restaurants/', get_friend_liked_restaurants, name='friend-liked-restaurants'),
+    # Flavor trail and compatibility (simple ViewSets, not router-registered)
+    path('flavor-trail/<int:pk>/', FlavorTrailView.as_view({'get': 'retrieve'}), name='flavor-trail'),
+    path('compatibility/<int:pk>/', TasteCompatibilityView.as_view({'get': 'retrieve'}), name='compatibility'),
+
+    # Router URLs
+    path('', include(router.urls)),
 ]

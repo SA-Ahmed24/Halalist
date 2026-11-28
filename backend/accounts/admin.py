@@ -1,15 +1,57 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
-from .models import User
+from accounts.models import CustomUser
 
 
-@admin.register(User)
-class UserAdmin(BaseUserAdmin):
-    list_display = ['email', 'first_name', 'last_name', 'location', 'is_staff', 'created_at']
-    list_filter = ['is_staff', 'is_superuser', 'created_at']
-    search_fields = ['email', 'first_name', 'last_name']
-    ordering = ['-created_at']
-    
+@admin.register(CustomUser)
+class CustomUserAdmin(BaseUserAdmin):
+    """
+    Admin interface for CustomUser model.
+    Extends Django's built-in UserAdmin with additional custom fields.
+    """
     fieldsets = BaseUserAdmin.fieldsets + (
-        ('Additional Info', {'fields': ('profile_photo', 'phone_number', 'location')}),
+        ('Halalist Profile', {
+            'fields': (
+                'phone',
+                'profile_photo',
+                'taste_signature',
+                'taste_score',
+                'onboarding_complete',
+                'onboarding_prefs',
+                'auth_provider',
+            )
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+
+    readonly_fields = ('created_at', 'updated_at')
+
+    list_display = (
+        'email',
+        'username',
+        'first_name',
+        'last_name',
+        'auth_provider',
+        'onboarding_complete',
+        'created_at',
+    )
+
+    list_filter = (
+        'auth_provider',
+        'onboarding_complete',
+        'created_at',
+    )
+
+    search_fields = ('email', 'username', 'first_name', 'last_name')
+
+    ordering = ('-created_at',)
+
+    add_fieldsets = (
+        (None, {
+            'classes': ('wide',),
+            'fields': ('email', 'username', 'password1', 'password2'),
+        }),
     )

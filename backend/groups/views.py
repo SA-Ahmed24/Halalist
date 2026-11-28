@@ -1,497 +1,260 @@
-from rest_framework import generics, status, viewsets
-from rest_framework.decorators import api_view, permission_classes, action
-from rest_framework.permissions import IsAuthenticated
+from rest_framework import viewsets, status, permissions
+from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.parsers import MultiPartParser, FormParser
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from django.db.models import Q, Count
-from django.contrib.auth import get_user_model
-from django.utils import timezone
 
-from .models import Group, GroupMembership, Outing, OutingAttendee
-from restaurants.models import Restaurant
+from .models import Group, GroupMembership, Outing, OutingRSVP, OutingVerdict
 from .serializers import (
-    GroupSerializer,
-    GroupCreateSerializer,
-    GroupDetailSerializer,
-    OutingSerializer,
-    OutingCreateSerializer,
-    OutingAttendeeSerializer,
+    GroupListSerializer, GroupDetailSerializer, GroupCreateSerializer,
+    GroupMembershipSerializer, OutingListSerializer, OutingDetailSerializer,
+    OutingCreateSerializer, OutingRSVPSerializer, OutingVerdictSerializer,
+    GroupMomentSerializer
 )
 
-User = get_user_model()
 
+class GroupViewSet(viewsets.ModelViewSet):
+    """
+    ViewSet for managing groups.
 
-class GroupListCreateView(generics.ListCreateAPIView):
+    Endpoints:
+    - GET /api/groups/ - List my groups
+    - POST /api/groups/ - Create a new group
+    - GET /api/groups/{id}/ - Get group detail
+    - PATCH /api/groups/{id}/ - Update group
+    - DELETE /api/groups/{id}/ - Delete group
+    - POST /api/groups/{id}/add_member/ - Add member to group
+    - POST /api/groups/{id}/remove_member/ - Remove member from group
+    - GET /api/groups/{id}/moments/ - Get group moments (completed outings)
     """
-    List user's groups or create a new group
-    GET /api/groups/ — List user's groups (where user is a member)
-    POST /api/groups/ — Create group
-    """
-    permission_classes = [IsAuthenticated]
-    pagination_class = None
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        """Only show groups the user is a member of."""
+        return Group.objects.filter(members=self.request.user).distinct()
 
     def get_serializer_class(self):
-        if self.request.method == 'POST':
+        if self.action == 'create':
             return GroupCreateSerializer
-        return GroupSerializer
+        elif self.action == 'retrieve':
+            return GroupDetailSerializer
+        return GroupListSerializer
 
-    def get_queryset(self):
-        """Get groups where user is a member"""
-        return Group.objects.filter(
-            memberships__user=self.request.user
-        ).distinct().annotate(
-            member_count=Count('memberships')
-        )
+    def perform_create(self, serializer):
+        """Create group with current user as creator."""
+        serializer.save()
 
-    def create(self, request, *args, **kwargs):
-        """Create a new group and auto-add creator as owner"""
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
+    @action(detail=True, methods=['post'])
+    def add_member(self, request, pk=None):
+        """Add a member to the group."""
+        group = self.get_object()
 
-        # Create the group
-        group = Group.objects.create(
-            name=serializer.validated_data['name'],
-            description=serializer.validated_data.get('description', ''),
-            owner=request.user
-        )
+        # Check if user is admin
+        membership = group.memberships.filter(user=request.user).first()
+        if not membership or membership.role != 'admin':
+            return Response(
+                {"error": "Only admins can add members"},
+                status=status.HTTP_403_FORBIDDEN
+            )
 
-        # Add creator as owner member
+        user_id = request.data.get('user_id')
+        if not user_id:
+            return Response(
+                {"error": "user_id is required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        from accounts.models import CustomUser
+        try:
+            user = CustomUser.objects.get(id=user_id)
+        except CustomUser.DoesNotExist:
+            return Response(
+                {"error": "User not found"},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        # Check if already a member
+        if group.members.filter(id=user_id).exists():
+            return Response(
+                {"error": "User is already a member"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Add member
         GroupMembership.objects.create(
             group=group,
-            user=request.user,
-            role='owner'
+            user=user,
+            role='member'
         )
 
-        # Add initial members if provided
-        member_ids = serializer.validated_data.get('member_ids', [])
-        if member_ids:
-            for user_id in member_ids:
-                try:
-                    user = User.objects.get(id=user_id)
-                    GroupMembership.objects.get_or_create(
-                        group=group,
-                        user=user,
-                        defaults={'role': 'member'}
-                    )
-                except User.DoesNotExist:
-                    pass
+        return Response(
+            {"message": f"User {user.email} added to group"},
+            status=status.HTTP_201_CREATED
+        )
 
-        # Return the created group
-        output_serializer = GroupSerializer(group, context={'request': request})
-        return Response(output_serializer.data, status=status.HTTP_201_CREATED)
+    @action(detail=True, methods=['post'])
+    def remove_member(self, request, pk=None):
+        """Remove a member from the group."""
+        group = self.get_object()
+
+        # Check if user is admin
+        membership = group.memberships.filter(user=request.user).first()
+        if not membership or membership.role != 'admin':
+            return Response(
+                {"error": "Only admins can remove members"},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        user_id = request.data.get('user_id')
+        if not user_id:
+            return Response(
+                {"error": "user_id is required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Remove member
+        membership_to_remove = group.memberships.filter(user_id=user_id).first()
+        if not membership_to_remove:
+            return Response(
+                {"error": "User is not a member"},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        membership_to_remove.delete()
+
+        return Response(
+            {"message": "User removed from group"},
+            status=status.HTTP_200_OK
+        )
+
+    @action(detail=True, methods=['get'])
+    def moments(self, request, pk=None):
+        """
+        Get group moments: completed outings with verdicts, photos, and restaurant info.
+        Returns a list of completed outings with user verdicts.
+        """
+        group = self.get_object()
+        completed_outings = group.outings.filter(status='completed').prefetch_related(
+            'verdicts__user',
+            'rsvps__user'
+        ).select_related('restaurant')
+
+        moments = []
+        for outing in completed_outings:
+            # Get users who are attending/attended
+            attendees = []
+            for rsvp in outing.rsvps.filter(status='going'):
+                attendees.append({
+                    'id': rsvp.user.id,
+                    'username': rsvp.user.username,
+                    'email': rsvp.user.email,
+                    'profile_photo': rsvp.user.profile_photo.url if rsvp.user.profile_photo else None
+                })
+
+            moment = {
+                'outing_id': outing.id,
+                'title': outing.title,
+                'date': outing.date,
+                'restaurant': {
+                    'id': outing.restaurant.id,
+                    'name': outing.restaurant.name,
+                    'cuisine_type': outing.restaurant.cuisine_type,
+                    'neighborhood': outing.restaurant.neighborhood,
+                } if outing.restaurant else None,
+                'group_photo': outing.group_photo.url if outing.group_photo else None,
+                'verdicts': OutingVerdictSerializer(
+                    outing.verdicts.all(),
+                    many=True,
+                    context={'request': request}
+                ).data,
+                'attendees': attendees
+            }
+            moments.append(moment)
+
+        return Response(moments)
 
 
-class GroupDetailView(generics.RetrieveUpdateDestroyAPIView):
+class OutingViewSet(viewsets.ModelViewSet):
     """
-    GET /api/groups/<id>/ — Group detail with members list
-    PUT /api/groups/<id>/ — Update group (owner only)
-    DELETE /api/groups/<id>/ — Delete group (owner only)
+    ViewSet for managing outings.
+
+    Endpoints:
+    - GET /api/groups/{group_id}/outings/ - List outings in a group
+    - POST /api/groups/{group_id}/outings/ - Create outing
+    - GET /api/groups/{group_id}/outings/{id}/ - Get outing detail
+    - PATCH /api/groups/{group_id}/outings/{id}/ - Update outing
+    - DELETE /api/groups/{group_id}/outings/{id}/ - Cancel outing
+    - POST /api/groups/{group_id}/outings/{id}/rsvp/ - RSVP to outing
+    - POST /api/groups/{group_id}/outings/{id}/verdict/ - Submit verdict
     """
-    permission_classes = [IsAuthenticated]
-    serializer_class = GroupDetailSerializer
+    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        """Get groups where user is a member"""
-        return Group.objects.filter(
-            memberships__user=self.request.user
-        ).distinct()
+        """Get outings for the specified group."""
+        group_id = self.kwargs.get('group_id')
+        group = get_object_or_404(Group, id=group_id, members=self.request.user)
+        return group.outings.all().select_related('restaurant', 'created_by')
 
-    def update(self, request, *args, **kwargs):
-        """Update group - owner only"""
-        group = self.get_object()
-        if group.owner != request.user:
+    def get_serializer_class(self):
+        if self.action == 'create':
+            return OutingCreateSerializer
+        elif self.action == 'retrieve':
+            return OutingDetailSerializer
+        return OutingListSerializer
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        group_id = self.kwargs.get('group_id')
+        context['group'] = get_object_or_404(Group, id=group_id, members=self.request.user)
+        return context
+
+    def perform_create(self, serializer):
+        """Create outing."""
+        serializer.save()
+
+    @action(detail=True, methods=['post'])
+    def rsvp(self, request, pk=None, group_id=None):
+        """
+        RSVP to an outing.
+        Request body: {"status": "going" | "maybe" | "not_going"}
+        """
+        outing = self.get_object()
+        status_value = request.data.get('status', 'going')
+
+        if status_value not in ['going', 'maybe', 'not_going']:
             return Response(
-                {'error': 'Only group owner can update the group'},
-                status=status.HTTP_403_FORBIDDEN
+                {"error": "Invalid status. Must be 'going', 'maybe', or 'not_going'"},
+                status=status.HTTP_400_BAD_REQUEST
             )
-        return super().update(request, *args, **kwargs)
 
-    def destroy(self, request, *args, **kwargs):
-        """Delete group - owner only"""
-        group = self.get_object()
-        if group.owner != request.user:
+        rsvp, created = OutingRSVP.objects.update_or_create(
+            outing=outing,
+            user=request.user,
+            defaults={'status': status_value}
+        )
+
+        return Response(
+            OutingRSVPSerializer(rsvp).data,
+            status=status.HTTP_200_OK
+        )
+
+    @action(detail=True, methods=['post'])
+    def verdict(self, request, pk=None, group_id=None):
+        """
+        Submit a verdict for a completed outing.
+        Request body: {"verdict": "str", "rating": 4.5}
+        """
+        outing = self.get_object()
+
+        # Check outing is completed
+        if outing.status != 'completed':
             return Response(
-                {'error': 'Only group owner can delete the group'},
-                status=status.HTTP_403_FORBIDDEN
+                {"error": "Can only submit verdicts for completed outings"},
+                status=status.HTTP_400_BAD_REQUEST
             )
-        return super().destroy(request, *args, **kwargs)
 
-
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-def add_group_members(request, group_id):
-    """
-    POST /api/groups/<id>/members/
-    Add member(s) to group. Accept user_ids list. Only owner can add.
-    """
-    try:
-        group = Group.objects.get(id=group_id)
-    except Group.DoesNotExist:
-        return Response(
-            {'error': 'Group not found'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    # Check if user is group owner
-    if group.owner != request.user:
-        return Response(
-            {'error': 'Only group owner can add members'},
-            status=status.HTTP_403_FORBIDDEN
-        )
-
-    user_ids = request.data.get('user_ids', [])
-    if not user_ids:
-        return Response(
-            {'error': 'user_ids list is required'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-
-    added_members = []
-    for user_id in user_ids:
-        try:
-            user = User.objects.get(id=user_id)
-            membership, created = GroupMembership.objects.get_or_create(
-                group=group,
-                user=user,
-                defaults={'role': 'member'}
-            )
-            added_members.append({
-                'user_id': user.id,
-                'email': user.email,
-                'role': membership.role,
-                'created': created
-            })
-        except User.DoesNotExist:
-            pass
-
-    return Response({
-        'added_members': added_members,
-        'total_added': len(added_members)
-    }, status=status.HTTP_200_OK)
-
-
-@api_view(['DELETE'])
-@permission_classes([IsAuthenticated])
-def remove_group_member(request, group_id, user_id):
-    """
-    DELETE /api/groups/<id>/members/<user_id>/
-    Remove member from group. Owner can remove anyone, member can remove self.
-    """
-    try:
-        group = Group.objects.get(id=group_id)
-    except Group.DoesNotExist:
-        return Response(
-            {'error': 'Group not found'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    try:
-        membership = GroupMembership.objects.get(group=group, user_id=user_id)
-    except GroupMembership.DoesNotExist:
-        return Response(
-            {'error': 'Member not found in group'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    # Check permissions: owner can remove anyone, member can remove self
-    if request.user != group.owner and request.user.id != user_id:
-        return Response(
-            {'error': 'You do not have permission to remove this member'},
-            status=status.HTTP_403_FORBIDDEN
-        )
-
-    membership.delete()
-    return Response(
-        {'message': 'Member removed from group'},
-        status=status.HTTP_204_NO_CONTENT
-    )
-
-
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def list_group_outings(request, group_id):
-    """
-    GET /api/groups/<id>/outings/
-    List outings for a group
-    """
-    try:
-        group = Group.objects.get(id=group_id)
-    except Group.DoesNotExist:
-        return Response(
-            {'error': 'Group not found'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    # Check if user is member of group
-    if not group.memberships.filter(user=request.user).exists():
-        return Response(
-            {'error': 'You are not a member of this group'},
-            status=status.HTTP_403_FORBIDDEN
-        )
-
-    outings = group.outings.all().order_by('-outing_date')
-    serializer = OutingSerializer(outings, many=True, context={'request': request})
-    return Response(serializer.data, status=status.HTTP_200_OK)
-
-
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-def create_outing(request):
-    """
-    POST /api/outings/
-    Create outing. Requires group_id, restaurant_id, title, outing_date.
-    Auto-add creator as attendee.
-    """
-    serializer = OutingCreateSerializer(data=request.data)
-    if not serializer.is_valid():
+        serializer = OutingVerdictSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save(outing=outing, user=request.user)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-    data = serializer.validated_data
-
-    # Validate group exists and user is member
-    try:
-        group = Group.objects.get(id=data['group_id'])
-    except Group.DoesNotExist:
-        return Response(
-            {'error': 'Group not found'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    if not group.memberships.filter(user=request.user).exists():
-        return Response(
-            {'error': 'You are not a member of this group'},
-            status=status.HTTP_403_FORBIDDEN
-        )
-
-    # Validate restaurant exists
-    try:
-        restaurant = Restaurant.objects.get(id=data['restaurant_id'])
-    except Restaurant.DoesNotExist:
-        return Response(
-            {'error': 'Restaurant not found'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    # Create outing
-    outing = Outing.objects.create(
-        group=group,
-        restaurant=restaurant,
-        title=data['title'],
-        description=data.get('description', ''),
-        outing_date=data['outing_date'],
-        created_by=request.user
-    )
-
-    # Auto-add creator as attendee
-    OutingAttendee.objects.create(outing=outing, user=request.user)
-
-    output_serializer = OutingSerializer(outing, context={'request': request})
-    return Response(output_serializer.data, status=status.HTTP_201_CREATED)
-
-
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def get_outing_detail(request, outing_id):
-    """
-    GET /api/outings/<id>/
-    Outing detail with attendees
-    """
-    try:
-        outing = Outing.objects.get(id=outing_id)
-    except Outing.DoesNotExist:
-        return Response(
-            {'error': 'Outing not found'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    # Check if user is member of the group
-    if not outing.group.memberships.filter(user=request.user).exists():
-        return Response(
-            {'error': 'You are not a member of this group'},
-            status=status.HTTP_403_FORBIDDEN
-        )
-
-    serializer = OutingSerializer(outing, context={'request': request})
-    return Response(serializer.data, status=status.HTTP_200_OK)
-
-
-@api_view(['PUT'])
-@permission_classes([IsAuthenticated])
-def update_outing(request, outing_id):
-    """
-    PUT /api/outings/<id>/
-    Update outing (creator or group owner only)
-    """
-    try:
-        outing = Outing.objects.get(id=outing_id)
-    except Outing.DoesNotExist:
-        return Response(
-            {'error': 'Outing not found'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    # Check permissions: creator or group owner
-    if request.user != outing.created_by and request.user != outing.group.owner:
-        return Response(
-            {'error': 'You do not have permission to update this outing'},
-            status=status.HTTP_403_FORBIDDEN
-        )
-
-    # Update allowed fields
-    if 'title' in request.data:
-        outing.title = request.data['title']
-    if 'description' in request.data:
-        outing.description = request.data['description']
-    if 'outing_date' in request.data:
-        outing.outing_date = request.data['outing_date']
-    if 'status' in request.data:
-        outing.status = request.data['status']
-
-    outing.save()
-    serializer = OutingSerializer(outing, context={'request': request})
-    return Response(serializer.data, status=status.HTTP_200_OK)
-
-
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-def upload_outing_photo(request, outing_id):
-    """
-    POST /api/outings/<id>/photo/
-    Upload outing photo (multipart)
-    """
-    try:
-        outing = Outing.objects.get(id=outing_id)
-    except Outing.DoesNotExist:
-        return Response(
-            {'error': 'Outing not found'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    # Check permissions: creator or group owner
-    if request.user != outing.created_by and request.user != outing.group.owner:
-        return Response(
-            {'error': 'You do not have permission to update this outing'},
-            status=status.HTTP_403_FORBIDDEN
-        )
-
-    if 'photo' not in request.FILES:
-        return Response(
-            {'error': 'photo file is required'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-
-    outing.photo = request.FILES['photo']
-    outing.save()
-
-    serializer = OutingSerializer(outing, context={'request': request})
-    return Response(serializer.data, status=status.HTTP_200_OK)
-
-
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-def complete_outing(request, outing_id):
-    """
-    POST /api/outings/<id>/complete/
-    Mark outing as completed
-    """
-    try:
-        outing = Outing.objects.get(id=outing_id)
-    except Outing.DoesNotExist:
-        return Response(
-            {'error': 'Outing not found'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    # Check permissions: creator or group owner
-    if request.user != outing.created_by and request.user != outing.group.owner:
-        return Response(
-            {'error': 'You do not have permission to complete this outing'},
-            status=status.HTTP_403_FORBIDDEN
-        )
-
-    outing.status = 'completed'
-    outing.save()
-
-    serializer = OutingSerializer(outing, context={'request': request})
-    return Response(serializer.data, status=status.HTTP_200_OK)
-
-
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def outing_history(request):
-    """
-    GET /api/outings/history/
-    User's outing history across all groups, ordered by date desc
-    """
-    # Get all outings where user is an attendee
-    outings = Outing.objects.filter(
-        attendee_records__user=request.user
-    ).select_related('group', 'restaurant', 'created_by').order_by('-outing_date')
-
-    serializer = OutingSerializer(outings, many=True, context={'request': request})
-    return Response(serializer.data, status=status.HTTP_200_OK)
-
-
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-def add_outing_attendee(request, outing_id):
-    """
-    POST /api/outings/<id>/attendees/
-    Add current user as attendee to outing
-    """
-    try:
-        outing = Outing.objects.get(id=outing_id)
-    except Outing.DoesNotExist:
-        return Response(
-            {'error': 'Outing not found'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    # Check if user is member of the group
-    if not outing.group.memberships.filter(user=request.user).exists():
-        return Response(
-            {'error': 'You are not a member of this group'},
-            status=status.HTTP_403_FORBIDDEN
-        )
-
-    attendee, created = OutingAttendee.objects.get_or_create(
-        outing=outing,
-        user=request.user
-    )
-
-    status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
-    return Response(
-        {'message': 'Successfully joined outing' if created else 'Already attending outing'},
-        status=status_code
-    )
-
-
-@api_view(['DELETE'])
-@permission_classes([IsAuthenticated])
-def remove_outing_attendee(request, outing_id):
-    """
-    DELETE /api/outings/<id>/attendees/
-    Remove current user as attendee from outing
-    """
-    try:
-        outing = Outing.objects.get(id=outing_id)
-    except Outing.DoesNotExist:
-        return Response(
-            {'error': 'Outing not found'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    try:
-        attendee = OutingAttendee.objects.get(outing=outing, user=request.user)
-    except OutingAttendee.DoesNotExist:
-        return Response(
-            {'error': 'You are not attending this outing'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    attendee.delete()
-    return Response(
-        {'message': 'Successfully removed from outing'},
-        status=status.HTTP_204_NO_CONTENT
-    )

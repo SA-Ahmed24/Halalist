@@ -1,9 +1,10 @@
-from django.urls import path
-from .views import RestaurantListView, RestaurantDetailView, toggle_like, direction_click
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
+from .views import RestaurantViewSet
+
+router = DefaultRouter()
+router.register(r'', RestaurantViewSet, basename='restaurant')
 
 urlpatterns = [
-    path('', RestaurantListView.as_view(), name='restaurant-list'),
-    path('<int:pk>/', RestaurantDetailView.as_view(), name='restaurant-detail'),
-    path('<int:restaurant_id>/like/', toggle_like, name='restaurant-like'),
-    path('<int:restaurant_id>/direction-click/', direction_click, name='direction-click'),
+    path('', include(router.urls)),
 ]

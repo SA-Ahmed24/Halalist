@@ -1,0 +1,1742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Halalist – UI Design Concepts</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: #0a0a0a;
+    color: #fff;
+    overflow-x: hidden;
+  }
+
+  .hero {
+    text-align: center;
+    padding: 80px 20px 40px;
+    background: linear-gradient(180deg, #1a1028 0%, #0a0a0a 100%);
+  }
+
+  .hero h1 {
+    font-family: 'Outfit', sans-serif;
+    font-size: 48px;
+    font-weight: 800;
+    background: linear-gradient(135deg, #E8913A, #F2A85A, #7EC8A0);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 12px;
+  }
+
+  .hero p {
+    color: #9CA3AF;
+    font-size: 18px;
+    max-width: 600px;
+    margin: 0 auto;
+  }
+
+  .concepts {
+    display: flex;
+    flex-direction: column;
+    gap: 80px;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 60px 40px;
+  }
+
+  .concept {
+    background: #111;
+    border-radius: 32px;
+    overflow: hidden;
+    border: 1px solid #222;
+  }
+
+  .concept-header {
+    padding: 48px 48px 24px;
+  }
+
+  .concept-label {
+    display: inline-block;
+    padding: 6px 16px;
+    border-radius: 100px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 16px;
+  }
+
+  .concept h2 {
+    font-family: 'Outfit', sans-serif;
+    font-size: 36px;
+    font-weight: 700;
+    margin-bottom: 12px;
+  }
+
+  .concept-desc {
+    color: #9CA3AF;
+    font-size: 16px;
+    line-height: 1.6;
+    max-width: 700px;
+  }
+
+  .concept-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 20px;
+  }
+
+  .concept-tags span {
+    padding: 6px 14px;
+    border-radius: 100px;
+    font-size: 13px;
+    font-weight: 500;
+    background: rgba(255,255,255,0.06);
+    color: #ccc;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+
+  .phones-row {
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+    padding: 40px 48px 0;
+    overflow-x: auto;
+  }
+
+  .phone-frame {
+    width: 280px;
+    min-width: 280px;
+    height: 580px;
+    border-radius: 36px;
+    overflow: hidden;
+    position: relative;
+    flex-shrink: 0;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+  }
+
+  .phone-notch {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 120px;
+    height: 28px;
+    background: #000;
+    border-radius: 0 0 20px 20px;
+    z-index: 10;
+  }
+
+  .phone-screen {
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    position: relative;
+  }
+
+  .phone-screen::-webkit-scrollbar { display: none; }
+
+  .screen-label {
+    text-align: center;
+    padding: 10px;
+    font-size: 13px;
+    color: #666;
+    font-weight: 500;
+  }
+
+  /* ===== CONCEPT A: LUXE MINIMAL ===== */
+  .concept-a .concept-label { background: #E8913A22; color: #E8913A; }
+  .concept-a .concept-header { background: linear-gradient(135deg, #1a1510 0%, #111 100%); }
+
+  .luxe-home {
+    background: #FDFCFA;
+    height: 100%;
+    padding-top: 28px;
+  }
+
+  .luxe-status { padding: 16px 20px 0; display: flex; justify-content: space-between; align-items: center; }
+  .luxe-status .greeting { font-family: 'Outfit', sans-serif; font-size: 22px; font-weight: 700; color: #1A1A2E; }
+  .luxe-status .avatar { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, #E8913A, #F2A85A); display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 16px; }
+
+  .luxe-search {
+    margin: 16px 20px;
+    background: #F5F3F0;
+    border-radius: 16px;
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #9CA3AF;
+    font-size: 14px;
+  }
+
+  .luxe-section-title {
+    font-family: 'Outfit', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    color: #1A1A2E;
+    padding: 0 20px;
+    margin: 20px 0 12px;
+  }
+
+  .luxe-card {
+    margin: 0 20px 14px;
+    background: #fff;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 2px 12px rgba(45,27,61,0.06);
+  }
+
+  .luxe-card-img {
+    height: 140px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .luxe-card-img-bg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .luxe-card-badge {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    background: rgba(255,255,255,0.95);
+    backdrop-filter: blur(10px);
+    padding: 4px 10px;
+    border-radius: 100px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #10B981;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .luxe-card-save {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 32px;
+    height: 32px;
+    background: rgba(255,255,255,0.9);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+  }
+
+  .luxe-card-info {
+    padding: 14px 16px;
+  }
+
+  .luxe-card-name {
+    font-family: 'Outfit', sans-serif;
+    font-weight: 700;
+    font-size: 16px;
+    color: #1A1A2E;
+    margin-bottom: 4px;
+  }
+
+  .luxe-card-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: #6B7280;
+  }
+
+  .luxe-card-rating {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    color: #E8913A;
+    font-weight: 600;
+  }
+
+  .luxe-tab-bar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #fff;
+    border-top: 1px solid #f0ede8;
+    display: flex;
+    justify-content: space-around;
+    padding: 10px 0 20px;
+  }
+
+  .luxe-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    color: #9CA3AF;
+  }
+
+  .luxe-tab.active { color: #E8913A; }
+  .luxe-tab-icon { font-size: 20px; }
+
+  /* Luxe Quick Pick */
+  .luxe-quickpick {
+    background: linear-gradient(180deg, #2D1B3D 0%, #1a1028 100%);
+    height: 100%;
+    padding-top: 28px;
+    color: #fff;
+  }
+
+  .luxe-qp-header {
+    padding: 20px;
+    text-align: center;
+  }
+
+  .luxe-qp-title {
+    font-family: 'Outfit', sans-serif;
+    font-size: 24px;
+    font-weight: 800;
+    background: linear-gradient(135deg, #E8913A, #F2A85A);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 6px;
+  }
+
+  .luxe-qp-sub { font-size: 14px; color: rgba(255,255,255,0.5); }
+
+  .luxe-mood-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    padding: 0 20px;
+    margin-top: 20px;
+  }
+
+  .luxe-mood {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 20px;
+    padding: 20px 16px;
+    text-align: center;
+    transition: all 0.2s;
+  }
+
+  .luxe-mood.selected {
+    background: rgba(232,145,58,0.15);
+    border-color: #E8913A;
+    box-shadow: 0 0 24px rgba(232,145,58,0.2);
+  }
+
+  .luxe-mood-emoji { font-size: 32px; margin-bottom: 8px; }
+  .luxe-mood-name { font-family: 'Outfit'; font-weight: 600; font-size: 14px; }
+  .luxe-mood-desc { font-size: 11px; color: rgba(255,255,255,0.4); margin-top: 4px; }
+
+  /* Luxe Profile */
+  .luxe-profile {
+    background: #FDFCFA;
+    height: 100%;
+    padding-top: 28px;
+  }
+
+  .luxe-profile-hero {
+    text-align: center;
+    padding: 20px;
+    position: relative;
+  }
+
+  .luxe-profile-avatar {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #E8913A, #7EC8A0);
+    margin: 0 auto 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    font-weight: 800;
+    color: #fff;
+    font-family: 'Outfit';
+    box-shadow: 0 8px 24px rgba(232,145,58,0.3);
+  }
+
+  .luxe-profile-name {
+    font-family: 'Outfit';
+    font-size: 22px;
+    font-weight: 700;
+    color: #1A1A2E;
+  }
+
+  .luxe-profile-handle { color: #9CA3AF; font-size: 14px; }
+
+  .luxe-stats-row {
+    display: flex;
+    justify-content: center;
+    gap: 32px;
+    margin: 20px 0;
+  }
+
+  .luxe-stat { text-align: center; }
+  .luxe-stat-val { font-family: 'Outfit'; font-weight: 800; font-size: 22px; color: #1A1A2E; }
+  .luxe-stat-label { font-size: 12px; color: #9CA3AF; }
+
+  .luxe-flavor-trail {
+    margin: 0 20px;
+    background: linear-gradient(135deg, #2D1B3D, #3D2550);
+    border-radius: 20px;
+    padding: 20px;
+    color: #fff;
+  }
+
+  .luxe-ft-title { font-family: 'Outfit'; font-weight: 700; font-size: 16px; margin-bottom: 12px; }
+
+  .luxe-ft-items { display: flex; flex-wrap: wrap; gap: 8px; }
+  .luxe-ft-item {
+    background: rgba(255,255,255,0.1);
+    border-radius: 100px;
+    padding: 6px 14px;
+    font-size: 13px;
+  }
+
+  /* ===== CONCEPT B: BOLD PLAYFUL ===== */
+  .concept-b .concept-label { background: #7C3AED22; color: #A78BFA; }
+  .concept-b .concept-header { background: linear-gradient(135deg, #120d1e 0%, #111 100%); }
+
+  .bold-home {
+    background: #0F0A1A;
+    height: 100%;
+    padding-top: 28px;
+    color: #fff;
+  }
+
+  .bold-header {
+    padding: 16px 20px 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .bold-logo {
+    font-family: 'Outfit';
+    font-weight: 800;
+    font-size: 26px;
+    background: linear-gradient(135deg, #E8913A, #FF6B6B, #A78BFA);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .bold-notif {
+    width: 40px;
+    height: 40px;
+    border-radius: 14px;
+    background: rgba(255,255,255,0.06);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    position: relative;
+  }
+
+  .bold-notif-dot {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    width: 8px;
+    height: 8px;
+    background: #FF6B6B;
+    border-radius: 50%;
+    border: 2px solid #0F0A1A;
+  }
+
+  .bold-craving-banner {
+    margin: 16px 20px;
+    background: linear-gradient(135deg, #E8913A, #FF6B6B);
+    border-radius: 24px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .bold-craving-spark {
+    position: absolute;
+    top: -10px;
+    right: -10px;
+    font-size: 80px;
+    opacity: 0.2;
+  }
+
+  .bold-craving-text {
+    font-family: 'Outfit';
+    font-weight: 800;
+    font-size: 20px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .bold-craving-sub {
+    font-size: 13px;
+    opacity: 0.8;
+    margin-top: 4px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .bold-craving-btn {
+    display: inline-block;
+    margin-top: 12px;
+    background: rgba(0,0,0,0.2);
+    padding: 8px 20px;
+    border-radius: 100px;
+    font-weight: 600;
+    font-size: 13px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .bold-category-scroll {
+    display: flex;
+    gap: 10px;
+    padding: 0 20px;
+    margin: 20px 0;
+    overflow-x: auto;
+  }
+
+  .bold-cat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-width: 64px;
+  }
+
+  .bold-cat-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+  }
+
+  .bold-cat-name { font-size: 11px; color: #9CA3AF; font-weight: 500; }
+
+  .bold-section-header {
+    padding: 0 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
+  .bold-section-title {
+    font-family: 'Outfit';
+    font-size: 20px;
+    font-weight: 700;
+  }
+
+  .bold-see-all { font-size: 13px; color: #A78BFA; font-weight: 600; }
+
+  .bold-card {
+    margin: 0 20px 14px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 24px;
+    overflow: hidden;
+  }
+
+  .bold-card-img {
+    height: 130px;
+    position: relative;
+    background: linear-gradient(135deg, #2D1B3D, #1a1028);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 48px;
+  }
+
+  .bold-card-halal {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    background: rgba(16,185,129,0.2);
+    border: 1px solid rgba(16,185,129,0.3);
+    padding: 3px 10px;
+    border-radius: 100px;
+    font-size: 11px;
+    color: #10B981;
+    font-weight: 600;
+  }
+
+  .bold-card-info { padding: 14px 16px; }
+  .bold-card-name { font-family: 'Outfit'; font-weight: 700; font-size: 16px; }
+
+  .bold-card-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 6px;
+  }
+
+  .bold-card-cuisine { font-size: 12px; color: #9CA3AF; }
+  .bold-card-rating { font-size: 13px; font-weight: 600; color: #E8913A; }
+
+  .bold-tab-bar {
+    position: absolute;
+    bottom: 0;
+    left: 12px;
+    right: 12px;
+    background: rgba(255,255,255,0.06);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 24px;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-around;
+    padding: 12px 0;
+  }
+
+  .bold-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    color: rgba(255,255,255,0.3);
+  }
+
+  .bold-tab.active {
+    color: #E8913A;
+  }
+
+  .bold-tab-icon { font-size: 20px; }
+
+  .bold-tab-active-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #E8913A;
+    margin-top: -2px;
+  }
+
+  /* Bold Social */
+  .bold-social {
+    background: #0F0A1A;
+    height: 100%;
+    padding-top: 28px;
+    color: #fff;
+  }
+
+  .bold-social-header {
+    padding: 16px 20px;
+  }
+
+  .bold-social-title {
+    font-family: 'Outfit';
+    font-size: 28px;
+    font-weight: 800;
+  }
+
+  .bold-cravings-row {
+    display: flex;
+    gap: 12px;
+    padding: 0 20px;
+    margin-bottom: 20px;
+    overflow-x: auto;
+  }
+
+  .bold-craving-bubble {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-width: 70px;
+  }
+
+  .bold-craving-avatar {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 2px solid #E8913A;
+    padding: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    background: rgba(232,145,58,0.1);
+  }
+
+  .bold-craving-name { font-size: 11px; color: #9CA3AF; }
+
+  .bold-taste-card {
+    margin: 0 20px 16px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 24px;
+    padding: 16px;
+  }
+
+  .bold-tc-user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .bold-tc-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #A78BFA, #7C3AED);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 14px;
+  }
+
+  .bold-tc-name { font-weight: 600; font-size: 14px; }
+  .bold-tc-time { font-size: 11px; color: #6B7280; }
+
+  .bold-tc-verdict {
+    background: rgba(232,145,58,0.15);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+
+  .bold-tc-rating { font-size: 16px; letter-spacing: 2px; }
+  .bold-tc-restaurant { font-family: 'Outfit'; font-weight: 700; margin-top: 4px; }
+  .bold-tc-review { font-size: 13px; color: rgba(255,255,255,0.7); margin-top: 6px; line-height: 1.5; }
+
+  .bold-tc-actions {
+    display: flex;
+    gap: 16px;
+    margin-top: 12px;
+  }
+
+  .bold-tc-action {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: #6B7280;
+  }
+
+  /* Bold Quick Pick */
+  .bold-quickpick {
+    background: #0F0A1A;
+    height: 100%;
+    padding-top: 28px;
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .bold-qp-orb {
+    width: 160px;
+    height: 160px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #E8913A44, #A78BFA22, transparent);
+    border: 2px solid rgba(232,145,58,0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 24px;
+    animation: pulse-orb 2s ease-in-out infinite;
+    position: relative;
+  }
+
+  @keyframes pulse-orb {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 40px rgba(232,145,58,0.2); }
+    50% { transform: scale(1.05); box-shadow: 0 0 80px rgba(232,145,58,0.3); }
+  }
+
+  .bold-qp-orb-inner {
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #E8913A, #FF6B6B);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    box-shadow: 0 10px 40px rgba(232,145,58,0.4);
+  }
+
+  .bold-qp-title {
+    font-family: 'Outfit';
+    font-size: 28px;
+    font-weight: 800;
+    margin-bottom: 8px;
+  }
+
+  .bold-qp-sub {
+    color: rgba(255,255,255,0.5);
+    font-size: 15px;
+    margin-bottom: 32px;
+  }
+
+  .bold-qp-btn {
+    background: linear-gradient(135deg, #E8913A, #FF6B6B);
+    padding: 16px 48px;
+    border-radius: 100px;
+    font-family: 'Outfit';
+    font-weight: 700;
+    font-size: 16px;
+    box-shadow: 0 8px 32px rgba(232,145,58,0.3);
+  }
+
+  /* ===== CONCEPT C: CLEAN MODERN ===== */
+  .concept-c .concept-label { background: #10B98122; color: #10B981; }
+  .concept-c .concept-header { background: linear-gradient(135deg, #0d1510 0%, #111 100%); }
+
+  .clean-home {
+    background: #FFFFFF;
+    height: 100%;
+    padding-top: 28px;
+    color: #111;
+  }
+
+  .clean-header {
+    padding: 16px 20px 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .clean-logo {
+    font-family: 'Outfit';
+    font-weight: 800;
+    font-size: 24px;
+    color: #111;
+  }
+
+  .clean-logo span { color: #E8913A; }
+
+  .clean-header-icons {
+    display: flex;
+    gap: 12px;
+  }
+
+  .clean-icon-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: #F5F5F5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+  }
+
+  .clean-search {
+    margin: 16px 20px;
+    background: #F5F5F5;
+    border-radius: 14px;
+    padding: 13px 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    color: #9CA3AF;
+  }
+
+  .clean-filters {
+    display: flex;
+    gap: 8px;
+    padding: 0 20px;
+    overflow-x: auto;
+    margin-bottom: 20px;
+  }
+
+  .clean-filter {
+    padding: 8px 16px;
+    border-radius: 100px;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    background: #F5F5F5;
+    color: #666;
+  }
+
+  .clean-filter.active {
+    background: #111;
+    color: #fff;
+  }
+
+  .clean-card {
+    margin: 0 20px 16px;
+    border-radius: 20px;
+    overflow: hidden;
+    border: 1px solid #F0F0F0;
+  }
+
+  .clean-card-img {
+    height: 160px;
+    background: linear-gradient(135deg, #f8f4ef, #ede8e0);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 56px;
+    position: relative;
+  }
+
+  .clean-card-match {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    background: #111;
+    color: #fff;
+    padding: 4px 12px;
+    border-radius: 100px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .clean-card-info { padding: 14px 16px; }
+
+  .clean-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+
+  .clean-card-name {
+    font-family: 'Outfit';
+    font-weight: 700;
+    font-size: 17px;
+    color: #111;
+  }
+
+  .clean-card-price {
+    color: #10B981;
+    font-weight: 700;
+    font-size: 14px;
+  }
+
+  .clean-card-details {
+    display: flex;
+    gap: 12px;
+    margin-top: 6px;
+    font-size: 13px;
+    color: #999;
+  }
+
+  .clean-card-tags {
+    display: flex;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .clean-card-tag {
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 500;
+    background: #F5F5F5;
+    color: #666;
+  }
+
+  .clean-card-tag.halal {
+    background: #ECFDF5;
+    color: #10B981;
+  }
+
+  .clean-tab-bar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #fff;
+    border-top: 1px solid #F0F0F0;
+    display: flex;
+    justify-content: space-around;
+    padding: 8px 0 20px;
+  }
+
+  .clean-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    font-size: 10px;
+    color: #CCCCCC;
+    font-weight: 500;
+  }
+
+  .clean-tab.active { color: #111; }
+  .clean-tab-icon { font-size: 22px; }
+
+  /* Clean Groups */
+  .clean-groups {
+    background: #FFFFFF;
+    height: 100%;
+    padding-top: 28px;
+    color: #111;
+  }
+
+  .clean-groups-header {
+    padding: 16px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .clean-groups-title {
+    font-family: 'Outfit';
+    font-size: 28px;
+    font-weight: 800;
+    color: #111;
+  }
+
+  .clean-create-btn {
+    background: #111;
+    color: #fff;
+    padding: 8px 16px;
+    border-radius: 100px;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .clean-group-card {
+    margin: 0 20px 12px;
+    border: 1px solid #F0F0F0;
+    border-radius: 20px;
+    padding: 16px;
+    display: flex;
+    gap: 14px;
+    align-items: center;
+  }
+
+  .clean-group-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+  }
+
+  .clean-group-info { flex: 1; }
+  .clean-group-name { font-family: 'Outfit'; font-weight: 700; font-size: 16px; }
+  .clean-group-members { font-size: 13px; color: #999; margin-top: 2px; }
+
+  .clean-group-arrow { font-size: 20px; color: #ccc; }
+
+  /* Clean Quick Pick */
+  .clean-quickpick {
+    background: #FFFFFF;
+    height: 100%;
+    padding-top: 28px;
+    color: #111;
+    text-align: center;
+  }
+
+  .clean-qp-header {
+    padding: 40px 20px 20px;
+  }
+
+  .clean-qp-icon {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background: #F5F5F5;
+    margin: 0 auto 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 36px;
+  }
+
+  .clean-qp-title {
+    font-family: 'Outfit';
+    font-size: 24px;
+    font-weight: 800;
+  }
+
+  .clean-qp-sub {
+    color: #999;
+    font-size: 14px;
+    margin-top: 6px;
+  }
+
+  .clean-mood-list {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .clean-mood {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+    border: 1px solid #F0F0F0;
+    border-radius: 16px;
+    text-align: left;
+  }
+
+  .clean-mood.selected {
+    border-color: #111;
+    background: #FAFAFA;
+  }
+
+  .clean-mood-emoji { font-size: 28px; }
+  .clean-mood-text { font-weight: 600; font-size: 15px; }
+  .clean-mood-desc { font-size: 12px; color: #999; }
+
+  /* Comparison section */
+  .comparison {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 60px 40px;
+  }
+
+  .comparison h2 {
+    font-family: 'Outfit';
+    font-size: 32px;
+    font-weight: 700;
+    text-align: center;
+    margin-bottom: 40px;
+  }
+
+  .comparison-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+
+  .comparison-col {
+    background: #111;
+    border: 1px solid #222;
+    border-radius: 24px;
+    padding: 32px;
+  }
+
+  .comparison-col h3 {
+    font-family: 'Outfit';
+    font-size: 20px;
+    font-weight: 700;
+    margin-bottom: 20px;
+  }
+
+  .comp-item {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+    font-size: 14px;
+    color: #aaa;
+    line-height: 1.5;
+  }
+
+  .comp-icon { font-size: 16px; flex-shrink: 0; margin-top: 2px; }
+
+  @media (max-width: 768px) {
+    .phones-row { flex-direction: column; align-items: center; padding: 20px; }
+    .comparison-grid { grid-template-columns: 1fr; }
+    .hero h1 { font-size: 32px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>Halalist UI Redesign</h1>
+  <p>Three premium design directions — each crafted to feel like a world-class consumer app. Pick the vibe that resonates.</p>
+</div>
+
+<div class="concepts">
+
+  <!-- ===== CONCEPT A ===== -->
+  <div class="concept concept-a">
+    <div class="concept-header">
+      <span class="concept-label">Option A</span>
+      <h2>Luxe Minimal</h2>
+      <p class="concept-desc">Warm, premium, and editorial. Inspired by Airbnb, Apple Maps, and high-end restaurant apps. Clean white spaces with warm saffron accents. Feels trustworthy, curated, and sophisticated. The kind of app you'd expect from a Michelin guide.</p>
+      <div class="concept-tags">
+        <span>Warm Neutrals</span>
+        <span>Editorial Cards</span>
+        <span>Micro-animations</span>
+        <span>Glass Morphism</span>
+        <span>Premium Typography</span>
+        <span>Smooth Transitions</span>
+      </div>
+    </div>
+
+    <div class="phones-row">
+      <!-- Phone 1: Home -->
+      <div>
+        <div class="phone-frame" style="border: 1px solid #333;">
+          <div class="phone-notch"></div>
+          <div class="phone-screen luxe-home">
+            <div class="luxe-status">
+              <div class="greeting">Good evening, Abd</div>
+              <div class="avatar">A</div>
+            </div>
+            <div class="luxe-search">
+              <span>🔍</span> Search halal restaurants...
+            </div>
+            <div class="luxe-section-title">Trending Near You</div>
+            <div class="luxe-card">
+              <div class="luxe-card-img" style="background: linear-gradient(135deg, #e8d5c0, #d4a574);">
+                <div class="luxe-card-badge">✓ Certified Halal</div>
+                <div class="luxe-card-save">♡</div>
+              </div>
+              <div class="luxe-card-info">
+                <div class="luxe-card-name">Paramount Fine Foods</div>
+                <div class="luxe-card-meta">
+                  <span class="luxe-card-rating">★ 4.8</span>
+                  <span>·</span>
+                  <span>Middle Eastern</span>
+                  <span>·</span>
+                  <span>$$</span>
+                  <span>·</span>
+                  <span>0.8 km</span>
+                </div>
+              </div>
+            </div>
+            <div class="luxe-card">
+              <div class="luxe-card-img" style="background: linear-gradient(135deg, #c0d4e8, #7a9bb5);">
+                <div class="luxe-card-badge">✓ Hand Slaughter</div>
+                <div class="luxe-card-save">♡</div>
+              </div>
+              <div class="luxe-card-info">
+                <div class="luxe-card-name">Karahi Boys</div>
+                <div class="luxe-card-meta">
+                  <span class="luxe-card-rating">★ 4.6</span>
+                  <span>·</span>
+                  <span>South Asian</span>
+                  <span>·</span>
+                  <span>$</span>
+                  <span>·</span>
+                  <span>1.2 km</span>
+                </div>
+              </div>
+            </div>
+            <div class="luxe-tab-bar">
+              <div class="luxe-tab active"><span class="luxe-tab-icon">🏠</span>Home</div>
+              <div class="luxe-tab"><span class="luxe-tab-icon">✨</span>Pick</div>
+              <div class="luxe-tab"><span class="luxe-tab-icon">💬</span>Social</div>
+              <div class="luxe-tab"><span class="luxe-tab-icon">👥</span>Groups</div>
+              <div class="luxe-tab"><span class="luxe-tab-icon">👤</span>Profile</div>
+            </div>
+          </div>
+        </div>
+        <div class="screen-label">Home / Discover</div>
+      </div>
+
+      <!-- Phone 2: Quick Pick -->
+      <div>
+        <div class="phone-frame" style="border: 1px solid #333;">
+          <div class="phone-notch"></div>
+          <div class="phone-screen luxe-quickpick">
+            <div class="luxe-qp-header">
+              <div class="luxe-qp-title">Quick Pick</div>
+              <div class="luxe-qp-sub">What's your mood tonight?</div>
+            </div>
+            <div class="luxe-mood-grid">
+              <div class="luxe-mood selected">
+                <div class="luxe-mood-emoji">🌟</div>
+                <div class="luxe-mood-name">Adventurous</div>
+                <div class="luxe-mood-desc">Try something new</div>
+              </div>
+              <div class="luxe-mood">
+                <div class="luxe-mood-emoji">🛋️</div>
+                <div class="luxe-mood-name">Comfort</div>
+                <div class="luxe-mood-desc">Cozy & familiar</div>
+              </div>
+              <div class="luxe-mood">
+                <div class="luxe-mood-emoji">🎉</div>
+                <div class="luxe-mood-name">Celebration</div>
+                <div class="luxe-mood-desc">Special occasion</div>
+              </div>
+              <div class="luxe-mood">
+                <div class="luxe-mood-emoji">⚡</div>
+                <div class="luxe-mood-name">Quick Bite</div>
+                <div class="luxe-mood-desc">In & out fast</div>
+              </div>
+              <div class="luxe-mood">
+                <div class="luxe-mood-emoji">❤️</div>
+                <div class="luxe-mood-name">Date Night</div>
+                <div class="luxe-mood-desc">Romantic vibes</div>
+              </div>
+              <div class="luxe-mood">
+                <div class="luxe-mood-emoji">👨‍👩‍👧‍👦</div>
+                <div class="luxe-mood-name">Family</div>
+                <div class="luxe-mood-desc">Kid-friendly</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="screen-label">Quick Pick</div>
+      </div>
+
+      <!-- Phone 3: Profile -->
+      <div>
+        <div class="phone-frame" style="border: 1px solid #333;">
+          <div class="phone-notch"></div>
+          <div class="phone-screen luxe-profile">
+            <div class="luxe-profile-hero">
+              <div class="luxe-profile-avatar">A</div>
+              <div class="luxe-profile-name">Abd</div>
+              <div class="luxe-profile-handle">@abd_eats</div>
+            </div>
+            <div class="luxe-stats-row">
+              <div class="luxe-stat">
+                <div class="luxe-stat-val">47</div>
+                <div class="luxe-stat-label">Reviewed</div>
+              </div>
+              <div class="luxe-stat">
+                <div class="luxe-stat-val">12</div>
+                <div class="luxe-stat-label">Friends</div>
+              </div>
+              <div class="luxe-stat">
+                <div class="luxe-stat-val">8</div>
+                <div class="luxe-stat-label">Groups</div>
+              </div>
+            </div>
+            <div class="luxe-flavor-trail">
+              <div class="luxe-ft-title">Your Flavor Trail</div>
+              <div class="luxe-ft-items">
+                <div class="luxe-ft-item">🍖 Middle Eastern</div>
+                <div class="luxe-ft-item">🍛 South Asian</div>
+                <div class="luxe-ft-item">🥙 Turkish</div>
+                <div class="luxe-ft-item">🍕 Italian</div>
+                <div class="luxe-ft-item">🌯 Mediterranean</div>
+              </div>
+            </div>
+            <div class="luxe-tab-bar">
+              <div class="luxe-tab"><span class="luxe-tab-icon">🏠</span>Home</div>
+              <div class="luxe-tab"><span class="luxe-tab-icon">✨</span>Pick</div>
+              <div class="luxe-tab"><span class="luxe-tab-icon">💬</span>Social</div>
+              <div class="luxe-tab"><span class="luxe-tab-icon">👥</span>Groups</div>
+              <div class="luxe-tab active"><span class="luxe-tab-icon">👤</span>Profile</div>
+            </div>
+          </div>
+        </div>
+        <div class="screen-label">Profile</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== CONCEPT B ===== -->
+  <div class="concept concept-b">
+    <div class="concept-header">
+      <span class="concept-label">Option B</span>
+      <h2>Bold Playful</h2>
+      <p class="concept-desc">Dark, energetic, and social-first. Inspired by Instagram, Spotify, and gaming apps. A dark theme with vibrant gradient accents that pops. Feels alive, fun, and addictive. The kind of app that gets screenshots shared on social media.</p>
+      <div class="concept-tags">
+        <span>Dark Theme</span>
+        <span>Vibrant Gradients</span>
+        <span>Floating Tab Bar</span>
+        <span>Pulsing Animations</span>
+        <span>Social-first Design</span>
+        <span>Gamification</span>
+      </div>
+    </div>
+
+    <div class="phones-row">
+      <!-- Phone 1: Home -->
+      <div>
+        <div class="phone-frame" style="border: 1px solid #333;">
+          <div class="phone-notch"></div>
+          <div class="phone-screen bold-home">
+            <div class="bold-header">
+              <div class="bold-logo">halalist</div>
+              <div class="bold-notif">🔔<div class="bold-notif-dot"></div></div>
+            </div>
+            <div class="bold-craving-banner">
+              <div class="bold-craving-spark">🔥</div>
+              <div class="bold-craving-text">What are you craving?</div>
+              <div class="bold-craving-sub">Let us find your perfect halal spot</div>
+              <div class="bold-craving-btn">Quick Pick →</div>
+            </div>
+            <div class="bold-category-scroll">
+              <div class="bold-cat">
+                <div class="bold-cat-icon" style="background: #E8913A22;">🍖</div>
+                <div class="bold-cat-name">Middle Eastern</div>
+              </div>
+              <div class="bold-cat">
+                <div class="bold-cat-icon" style="background: #A78BFA22;">🍛</div>
+                <div class="bold-cat-name">South Asian</div>
+              </div>
+              <div class="bold-cat">
+                <div class="bold-cat-icon" style="background: #FF6B6B22;">🥙</div>
+                <div class="bold-cat-name">Turkish</div>
+              </div>
+              <div class="bold-cat">
+                <div class="bold-cat-icon" style="background: #10B98122;">🍔</div>
+                <div class="bold-cat-name">Burgers</div>
+              </div>
+            </div>
+            <div class="bold-section-header">
+              <div class="bold-section-title">Hot Right Now 🔥</div>
+              <div class="bold-see-all">See all</div>
+            </div>
+            <div class="bold-card">
+              <div class="bold-card-img" style="background: linear-gradient(135deg, #3D2550, #2D1B3D);">
+                🍖
+                <div class="bold-card-halal">✓ Certified</div>
+              </div>
+              <div class="bold-card-info">
+                <div class="bold-card-name">Paramount Fine Foods</div>
+                <div class="bold-card-row">
+                  <span class="bold-card-cuisine">Middle Eastern · $$</span>
+                  <span class="bold-card-rating">★ 4.8</span>
+                </div>
+              </div>
+            </div>
+            <div class="bold-tab-bar">
+              <div class="bold-tab active">
+                <span class="bold-tab-icon">🏠</span>
+                <div class="bold-tab-active-dot"></div>
+              </div>
+              <div class="bold-tab"><span class="bold-tab-icon">✨</span></div>
+              <div class="bold-tab"><span class="bold-tab-icon">💬</span></div>
+              <div class="bold-tab"><span class="bold-tab-icon">👥</span></div>
+              <div class="bold-tab"><span class="bold-tab-icon">👤</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="screen-label">Home / Discover</div>
+      </div>
+
+      <!-- Phone 2: Quick Pick -->
+      <div>
+        <div class="phone-frame" style="border: 1px solid #333;">
+          <div class="phone-notch"></div>
+          <div class="phone-screen bold-quickpick">
+            <div class="bold-qp-orb">
+              <div class="bold-qp-orb-inner">✨</div>
+            </div>
+            <div class="bold-qp-title">Quick Pick</div>
+            <div class="bold-qp-sub">Tap to discover your next meal</div>
+            <div class="bold-qp-btn">Find My Spot ✨</div>
+          </div>
+        </div>
+        <div class="screen-label">Quick Pick</div>
+      </div>
+
+      <!-- Phone 3: Social -->
+      <div>
+        <div class="phone-frame" style="border: 1px solid #333;">
+          <div class="phone-notch"></div>
+          <div class="phone-screen bold-social">
+            <div class="bold-social-header">
+              <div class="bold-social-title">Social</div>
+            </div>
+            <div class="bold-cravings-row">
+              <div class="bold-craving-bubble">
+                <div class="bold-craving-avatar">🍔</div>
+                <div class="bold-craving-name">Ahmed</div>
+              </div>
+              <div class="bold-craving-bubble">
+                <div class="bold-craving-avatar">🍛</div>
+                <div class="bold-craving-name">Sara</div>
+              </div>
+              <div class="bold-craving-bubble">
+                <div class="bold-craving-avatar">🥙</div>
+                <div class="bold-craving-name">Omar</div>
+              </div>
+              <div class="bold-craving-bubble">
+                <div class="bold-craving-avatar">🍕</div>
+                <div class="bold-craving-name">Fatima</div>
+              </div>
+            </div>
+            <div class="bold-taste-card">
+              <div class="bold-tc-user">
+                <div class="bold-tc-avatar">A</div>
+                <div>
+                  <div class="bold-tc-name">Ahmed K.</div>
+                  <div class="bold-tc-time">2h ago</div>
+                </div>
+              </div>
+              <div class="bold-tc-verdict">
+                <div class="bold-tc-rating">★★★★★</div>
+                <div class="bold-tc-restaurant">Sufi's Restaurant</div>
+                <div class="bold-tc-review">Best biryani in the GTA, hands down. The lamb was perfectly tender.</div>
+              </div>
+              <div class="bold-tc-actions">
+                <div class="bold-tc-action">❤️ 24</div>
+                <div class="bold-tc-action">💬 8</div>
+                <div class="bold-tc-action">📤 Share</div>
+              </div>
+            </div>
+            <div class="bold-taste-card">
+              <div class="bold-tc-user">
+                <div class="bold-tc-avatar" style="background: linear-gradient(135deg, #E8913A, #FF6B6B);">S</div>
+                <div>
+                  <div class="bold-tc-name">Sara M.</div>
+                  <div class="bold-tc-time">5h ago</div>
+                </div>
+              </div>
+              <div class="bold-tc-verdict">
+                <div class="bold-tc-rating">★★★★☆</div>
+                <div class="bold-tc-restaurant">Istanbul Kebab</div>
+                <div class="bold-tc-review">Great iskender kebab. Ambiance could be better tho.</div>
+              </div>
+              <div class="bold-tc-actions">
+                <div class="bold-tc-action">❤️ 12</div>
+                <div class="bold-tc-action">💬 3</div>
+                <div class="bold-tc-action">📤 Share</div>
+              </div>
+            </div>
+            <div class="bold-tab-bar">
+              <div class="bold-tab"><span class="bold-tab-icon">🏠</span></div>
+              <div class="bold-tab"><span class="bold-tab-icon">✨</span></div>
+              <div class="bold-tab active">
+                <span class="bold-tab-icon">💬</span>
+                <div class="bold-tab-active-dot"></div>
+              </div>
+              <div class="bold-tab"><span class="bold-tab-icon">👥</span></div>
+              <div class="bold-tab"><span class="bold-tab-icon">👤</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="screen-label">Social Feed</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== CONCEPT C ===== -->
+  <div class="concept concept-c">
+    <div class="concept-header">
+      <span class="concept-label">Option C</span>
+      <h2>Clean Modern</h2>
+      <p class="concept-desc">Crisp, minimal, and utility-focused. Inspired by Uber Eats, Google Maps, and modern fintech apps. Ultra-clean white with bold black accents and strategic pops of color. Feels fast, efficient, and trustworthy. The kind of app that just works — no friction, pure function.</p>
+      <div class="concept-tags">
+        <span>Ultra-Clean White</span>
+        <span>Bold Typography</span>
+        <span>Pill Filters</span>
+        <span>Subtle Borders</span>
+        <span>Match Scores</span>
+        <span>Utility-first</span>
+      </div>
+    </div>
+
+    <div class="phones-row">
+      <!-- Phone 1: Home -->
+      <div>
+        <div class="phone-frame" style="border: 1px solid #333;">
+          <div class="phone-notch"></div>
+          <div class="phone-screen clean-home">
+            <div class="clean-header">
+              <div class="clean-logo">hala<span>list</span></div>
+              <div class="clean-header-icons">
+                <div class="clean-icon-btn">📍</div>
+                <div class="clean-icon-btn">🔔</div>
+              </div>
+            </div>
+            <div class="clean-search">🔍 Search restaurants, cuisines...</div>
+            <div class="clean-filters">
+              <div class="clean-filter active">All</div>
+              <div class="clean-filter">Near Me</div>
+              <div class="clean-filter">Top Rated</div>
+              <div class="clean-filter">Budget</div>
+              <div class="clean-filter">New</div>
+            </div>
+            <div class="clean-card">
+              <div class="clean-card-img" style="background: linear-gradient(135deg, #f0e6d8, #d4b896);">
+                🍖
+                <div class="clean-card-match">96% match</div>
+              </div>
+              <div class="clean-card-info">
+                <div class="clean-card-top">
+                  <div class="clean-card-name">Paramount Fine Foods</div>
+                  <div class="clean-card-price">$$</div>
+                </div>
+                <div class="clean-card-details">
+                  <span>★ 4.8</span>
+                  <span>Middle Eastern</span>
+                  <span>0.8 km</span>
+                </div>
+                <div class="clean-card-tags">
+                  <div class="clean-card-tag halal">✓ Certified Halal</div>
+                  <div class="clean-card-tag">Dine-in</div>
+                  <div class="clean-card-tag">Delivery</div>
+                </div>
+              </div>
+            </div>
+            <div class="clean-card">
+              <div class="clean-card-img" style="background: linear-gradient(135deg, #dce8d4, #a8c896);">
+                🍛
+                <div class="clean-card-match">92% match</div>
+              </div>
+              <div class="clean-card-info">
+                <div class="clean-card-top">
+                  <div class="clean-card-name">Karahi Boys</div>
+                  <div class="clean-card-price">$</div>
+                </div>
+                <div class="clean-card-details">
+                  <span>★ 4.6</span>
+                  <span>South Asian</span>
+                  <span>1.2 km</span>
+                </div>
+                <div class="clean-card-tags">
+                  <div class="clean-card-tag halal">✓ Hand Slaughter</div>
+                  <div class="clean-card-tag">Takeout</div>
+                </div>
+              </div>
+            </div>
+            <div class="clean-tab-bar">
+              <div class="clean-tab active"><span class="clean-tab-icon">🏠</span>Home</div>
+              <div class="clean-tab"><span class="clean-tab-icon">✨</span>Pick</div>
+              <div class="clean-tab"><span class="clean-tab-icon">💬</span>Social</div>
+              <div class="clean-tab"><span class="clean-tab-icon">👥</span>Groups</div>
+              <div class="clean-tab"><span class="clean-tab-icon">👤</span>Profile</div>
+            </div>
+          </div>
+        </div>
+        <div class="screen-label">Home / Discover</div>
+      </div>
+
+      <!-- Phone 2: Quick Pick -->
+      <div>
+        <div class="phone-frame" style="border: 1px solid #333;">
+          <div class="phone-notch"></div>
+          <div class="phone-screen clean-quickpick">
+            <div class="clean-qp-header">
+              <div class="clean-qp-icon">✨</div>
+              <div class="clean-qp-title">Quick Pick</div>
+              <div class="clean-qp-sub">How are you feeling?</div>
+            </div>
+            <div class="clean-mood-list">
+              <div class="clean-mood selected">
+                <div class="clean-mood-emoji">🌟</div>
+                <div>
+                  <div class="clean-mood-text">Adventurous</div>
+                  <div class="clean-mood-desc">Surprise me with something new</div>
+                </div>
+              </div>
+              <div class="clean-mood">
+                <div class="clean-mood-emoji">🛋️</div>
+                <div>
+                  <div class="clean-mood-text">Comfort Food</div>
+                  <div class="clean-mood-desc">Something cozy and familiar</div>
+                </div>
+              </div>
+              <div class="clean-mood">
+                <div class="clean-mood-emoji">🎉</div>
+                <div>
+                  <div class="clean-mood-text">Celebration</div>
+                  <div class="clean-mood-desc">A special night out</div>
+                </div>
+              </div>
+              <div class="clean-mood">
+                <div class="clean-mood-emoji">⚡</div>
+                <div>
+                  <div class="clean-mood-text">Quick Bite</div>
+                  <div class="clean-mood-desc">Fast and easy</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="screen-label">Quick Pick</div>
+      </div>
+
+      <!-- Phone 3: Groups -->
+      <div>
+        <div class="phone-frame" style="border: 1px solid #333;">
+          <div class="phone-notch"></div>
+          <div class="phone-screen clean-groups">
+            <div class="clean-groups-header">
+              <div class="clean-groups-title">Groups</div>
+              <div class="clean-create-btn">+ New</div>
+            </div>
+            <div class="clean-group-card">
+              <div class="clean-group-icon" style="background: #FEF3E2;">🍔</div>
+              <div class="clean-group-info">
+                <div class="clean-group-name">Friday Lunch Crew</div>
+                <div class="clean-group-members">5 members · Next: Tomorrow</div>
+              </div>
+              <div class="clean-group-arrow">›</div>
+            </div>
+            <div class="clean-group-card">
+              <div class="clean-group-icon" style="background: #EDE9FE;">🎓</div>
+              <div class="clean-group-info">
+                <div class="clean-group-name">UTM Foodies</div>
+                <div class="clean-group-members">12 members · Active</div>
+              </div>
+              <div class="clean-group-arrow">›</div>
+            </div>
+            <div class="clean-group-card">
+              <div class="clean-group-icon" style="background: #ECFDF5;">👨‍👩‍👧</div>
+              <div class="clean-group-info">
+                <div class="clean-group-name">Family Dinners</div>
+                <div class="clean-group-members">4 members · Weekly</div>
+              </div>
+              <div class="clean-group-arrow">›</div>
+            </div>
+            <div class="clean-group-card">
+              <div class="clean-group-icon" style="background: #FEE2E2;">🏢</div>
+              <div class="clean-group-info">
+                <div class="clean-group-name">Work Squad</div>
+                <div class="clean-group-members">8 members · Active</div>
+              </div>
+              <div class="clean-group-arrow">›</div>
+            </div>
+            <div class="clean-tab-bar">
+              <div class="clean-tab"><span class="clean-tab-icon">🏠</span>Home</div>
+              <div class="clean-tab"><span class="clean-tab-icon">✨</span>Pick</div>
+              <div class="clean-tab"><span class="clean-tab-icon">💬</span>Social</div>
+              <div class="clean-tab active"><span class="clean-tab-icon">👥</span>Groups</div>
+              <div class="clean-tab"><span class="clean-tab-icon">👤</span>Profile</div>
+            </div>
+          </div>
+        </div>
+        <div class="screen-label">Groups</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Comparison -->
+<div class="comparison">
+  <h2>At a Glance</h2>
+  <div class="comparison-grid">
+    <div class="comparison-col" style="border-color: #E8913A33;">
+      <h3 style="color: #E8913A;">A · Luxe Minimal</h3>
+      <div class="comp-item"><span class="comp-icon">🎨</span> Light warm theme, editorial feel</div>
+      <div class="comp-item"><span class="comp-icon">✨</span> Smooth spring animations on cards</div>
+      <div class="comp-item"><span class="comp-icon">🏆</span> Best for: trust, credibility, premium positioning</div>
+      <div class="comp-item"><span class="comp-icon">📱</span> Think: Airbnb meets Yelp</div>
+      <div class="comp-item"><span class="comp-icon">👤</span> Target: 25-40 professionals who value quality</div>
+    </div>
+    <div class="comparison-col" style="border-color: #A78BFA33;">
+      <h3 style="color: #A78BFA;">B · Bold Playful</h3>
+      <div class="comp-item"><span class="comp-icon">🎨</span> Dark theme with vibrant gradients</div>
+      <div class="comp-item"><span class="comp-icon">✨</span> Pulsing orbs, particle effects, haptic feedback</div>
+      <div class="comp-item"><span class="comp-icon">🏆</span> Best for: engagement, virality, social sharing</div>
+      <div class="comp-item"><span class="comp-icon">📱</span> Think: Instagram meets Spotify</div>
+      <div class="comp-item"><span class="comp-icon">👤</span> Target: 18-30 social-first users</div>
+    </div>
+    <div class="comparison-col" style="border-color: #10B98133;">
+      <h3 style="color: #10B981;">C · Clean Modern</h3>
+      <div class="comp-item"><span class="comp-icon">🎨</span> Crisp white, bold black, strategic color</div>
+      <div class="comp-item"><span class="comp-icon">✨</span> Subtle transitions, smooth scrolling</div>
+      <div class="comp-item"><span class="comp-icon">🏆</span> Best for: usability, speed, broad appeal</div>
+      <div class="comp-item"><span class="comp-icon">📱</span> Think: Uber Eats meets Apple</div>
+      <div class="comp-item"><span class="comp-icon">👤</span> Target: Everyone — maximum accessibility</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

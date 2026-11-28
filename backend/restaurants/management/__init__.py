@@ -1,2 +1,0 @@
-# Management commands for restaurants app
-

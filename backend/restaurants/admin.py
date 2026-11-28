@@ -1,49 +1,55 @@
 from django.contrib import admin
-from .models import Restaurant, Like
+from .models import Restaurant, RestaurantLike, RestaurantPhoto
 
 
 @admin.register(Restaurant)
 class RestaurantAdmin(admin.ModelAdmin):
-    list_display = [
-        'name', 'halal_type', 'price_range', 'average_rating',
-        'review_count', 'city', 'is_verified', 'created_at'
-    ]
-    list_filter = ['halal_type', 'price_range', 'is_verified', 'city', 'created_at']
-    search_fields = ['name', 'description', 'address', 'city']
-    readonly_fields = ['created_at', 'updated_at', 'average_rating', 'review_count']
-    
+    list_display = ['name', 'city', 'neighborhood', 'cuisine_type', 'halal_type', 'price_range', 'is_verified', 'is_active', 'created_at']
+    list_filter = ['city', 'neighborhood', 'cuisine_type', 'halal_type', 'price_range', 'is_verified', 'is_active', 'created_at']
+    search_fields = ['name', 'description', 'address', 'neighborhood']
+    readonly_fields = ['created_at', 'updated_at', 'in_app_rating', 'total_ratings']
     fieldsets = (
         ('Basic Information', {
-            'fields': ('name', 'description', 'is_verified')
+            'fields': ('name', 'description', 'address', 'city', 'neighborhood')
         }),
         ('Location', {
-            'fields': ('address', 'city', 'province', 'postal_code', 'latitude', 'longitude')
+            'fields': ('latitude', 'longitude')
         }),
-        ('Contact', {
-            'fields': ('phone_number', 'website_url')
+        ('Cuisine & Halal Information', {
+            'fields': ('cuisine_type', 'halal_type', 'price_range', 'tags')
         }),
-        ('Halal & Pricing', {
-            'fields': ('halal_type', 'price_range')
+        ('Contact & Web', {
+            'fields': ('phone', 'website', 'hours')
         }),
-        ('Cuisine & Tags', {
-            'fields': ('cuisine_types', 'tags', 'popular_dishes')
+        ('Google Integration', {
+            'fields': ('google_place_id', 'google_rating')
+        }),
+        ('Ratings & Verification', {
+            'fields': ('in_app_rating', 'total_ratings', 'is_verified', 'is_active')
         }),
         ('Media', {
             'fields': ('photos',)
         }),
-        ('Ratings', {
-            'fields': ('average_rating', 'review_count')
-        }),
-        ('Metadata', {
+        ('Timestamps', {
             'fields': ('created_at', 'updated_at'),
             'classes': ('collapse',)
         }),
     )
+    date_hierarchy = 'created_at'
+    ordering = ['-created_at']
 
 
-@admin.register(Like)
-class LikeAdmin(admin.ModelAdmin):
+@admin.register(RestaurantLike)
+class RestaurantLikeAdmin(admin.ModelAdmin):
     list_display = ['user', 'restaurant', 'created_at']
-    list_filter = ['created_at']
+    list_filter = ['created_at', 'restaurant']
     search_fields = ['user__email', 'restaurant__name']
+    readonly_fields = ['created_at']
+
+
+@admin.register(RestaurantPhoto)
+class RestaurantPhotoAdmin(admin.ModelAdmin):
+    list_display = ['restaurant', 'uploaded_by', 'created_at']
+    list_filter = ['created_at', 'restaurant']
+    search_fields = ['restaurant__name', 'uploaded_by__email']
     readonly_fields = ['created_at']
