@@ -1,378 +1,669 @@
 /**
- * Search/Browse Screen
- * Search and filter restaurants by cuisine, halal type, price range
+ * Search/Browse Screen - Redesigned
+ * Clean, modern search and filter interface with polished restaurant cards
+ * Features: debounced search, multi-row filter chips, pull-to-refresh, loading states
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  TextInput,
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   FlatList,
-  Platform,
+  RefreshControl,
+  Dimensions,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Restaurant } from '../../types';
 import { colors } from '../../utils/colors';
+import { spacing, borderRadius, fontSize, fontWeight, shadows } from '../../utils/theme';
 import { restaurantService, RestaurantFilters } from '../../services/restaurants';
-import SwipeableRestaurantCard from '../../components/SwipeableRestaurantCard';
-import AnimatedChip from '../../components/AnimatedChip';
-import EmptyState from '../../components/EmptyState';
+import SearchBar from '../../components/SearchBar';
+
+const CUISINE_TYPES = [
+  'All',
+  'Pakistani',
+  'Indian',
+  'Turkish',
+  'Lebanese',
+  'Mediterranean',
+  'Arab',
+  'Afghan',
+];
 
 const HALAL_TYPES = [
+  { value: 'all', label: 'All' },
   { value: 'hand_slaughter', label: 'Hand Slaughter' },
   { value: 'machine_slaughter', label: 'Machine Slaughter' },
-  { value: 'halal_certified', label: 'Halal Certified' },
+  { value: 'halal_certified', label: 'Certified' },
   { value: 'muslim_owned', label: 'Muslim Owned' },
 ];
 
-const CUISINE_TYPES = [
-  'Pakistani', 'Indian', 'Turkish', 'Lebanese', 'Middle Eastern',
-  'Mediterranean', 'Afghan', 'Korean', 'Egyptian', 'American',
-];
-
 const PRICE_RANGES = [
+  { value: 'all', label: 'All' },
   { value: 1, label: '$' },
   { value: 2, label: '$$' },
   { value: 3, label: '$$$' },
   { value: 4, label: '$$$$' },
 ];
 
+const SCREEN_WIDTH = Dimensions.get('window').width;
+const CARD_PADDING = spacing.lg;
+const CARD_WIDTH = SCREEN_WIDTH - CARD_PADDING * 2;
+
 export default function SearchScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const [searchQuery, setSearchQuery] = useState('');
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [filters, setFilters] = useState<RestaurantFilters>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [selectedCuisine, setSelectedCuisine] = useState<string | null>(null);
+  const [selectedHalalType, setSelectedHalalType] = useState<string | null>(null);
+  const [selectedPrice, setSelectedPrice] = useState<string | number | null>(null);
 
-  useEffect(() => {
-    loadRestaurants();
-  }, [filters]);
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  const loadRestaurants = async () => {
-    setLoading(true);
+  // Load restaurants with current filters
+  const loadRestaurants = useCallback(async (isRefresh = false) => {
     try {
+      if (!isRefresh) setLoading(true);
+      setError(null);
+
+      const filters: RestaurantFilters = {};
+      if (searchQuery) filters.search = searchQuery;
+      if (selectedCuisine && selectedCuisine !== 'All') filters.cuisine = selectedCuisine;
+      if (selectedHalalType && selectedHalalType !== 'all') filters.halal_type = selectedHalalType;
+      if (selectedPrice && selectedPrice !== 'all') filters.price_range = selectedPrice as number;
+
       const data = await restaurantService.getRestaurants(filters);
-      // Ensure data is an array
-      if (Array.isArray(data)) {
-        setRestaurants(data);
-      } else {
-        console.error('Invalid data format:', data);
-        setRestaurants([]);
-      }
-    } catch (error: any) {
-      console.error('Error loading restaurants:', error);
-      Alert.alert('Error', 'Failed to load restaurants.');
+      setRestaurants(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error('Error loading restaurants:', err);
+      setError('Failed to load restaurants. Please try again.');
       setRestaurants([]);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
+  }, [searchQuery, selectedCuisine, selectedHalalType, selectedPrice]);
 
-  const handleSearch = () => {
-    setFilters(prev => ({ ...prev, search: searchQuery || undefined }));
-  };
+  // Initial load
+  useEffect(() => {
+    loadRestaurants();
+  }, []);
 
-  const handleFilterChange = (type: 'cuisine' | 'halal_type' | 'price_range', value: any) => {
-    setFilters(prev => {
-      const newFilters = { ...prev };
-      if (type === 'cuisine') {
-        newFilters.cuisine = newFilters.cuisine === value ? undefined : value;
-      } else if (type === 'halal_type') {
-        newFilters.halal_type = newFilters.halal_type === value ? undefined : value;
-      } else if (type === 'price_range') {
-        newFilters.price_range = newFilters.price_range === value ? undefined : value;
-      }
-      return newFilters;
-    });
-  };
-
-  const handleRestaurantPress = (restaurant: Restaurant) => {
-    router.push(`/restaurant/${restaurant.id}`);
-  };
-
-  const handleLikePress = async (restaurant: Restaurant) => {
-    try {
-      const result = await restaurantService.toggleLike(restaurant.id);
-      setRestaurants(prev =>
-        prev.map(r =>
-          r.id === restaurant.id
-            ? { ...r, is_liked: result.is_liked }
-            : r
-        )
-      );
-    } catch (error: any) {
-      console.error('Error toggling like:', error);
-      Alert.alert('Error', 'Failed to update like.');
+  // Debounced search
+  useEffect(() => {
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
     }
+    searchTimeoutRef.current = setTimeout(() => {
+      loadRestaurants(false);
+    }, 300);
+
+    return () => {
+      if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    };
+  }, [searchQuery, selectedCuisine, selectedHalalType, selectedPrice, loadRestaurants]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await loadRestaurants(true);
   };
 
-  const clearFilters = () => {
-    setFilters({});
+  const handleRestaurantPress = (id: number) => {
+    router.push(`/restaurant/${id}`);
+  };
+
+  const handleResetFilters = () => {
     setSearchQuery('');
+    setSelectedCuisine(null);
+    setSelectedHalalType(null);
+    setSelectedPrice(null);
   };
 
-  const hasActiveFilters = filters.cuisine || filters.halal_type || filters.price_range || filters.search;
+  const hasActiveFilters =
+    searchQuery ||
+    (selectedCuisine && selectedCuisine !== 'All') ||
+    (selectedHalalType && selectedHalalType !== 'all') ||
+    (selectedPrice && selectedPrice !== 'all');
+
+  // Loading skeleton
+  const renderLoadingSkeleton = () => (
+    <>
+      {[1, 2, 3, 4, 5].map(index => (
+        <View key={index} style={styles.skeletonCard}>
+          <View style={styles.skeletonImage} />
+          <View style={{ flex: 1, justifyContent: 'space-between' }}>
+            <View style={styles.skeletonLine} />
+            <View style={[styles.skeletonLine, { width: '70%' }]} />
+            <View style={[styles.skeletonLine, { width: '50%' }]} />
+          </View>
+        </View>
+      ))}
+    </>
+  );
+
+  // Empty state
+  const renderEmptyState = () => (
+    <View style={styles.emptyStateContainer}>
+      <Text style={styles.emptyIcon}>🍽️</Text>
+      <Text style={styles.emptyTitle}>No restaurants found</Text>
+      <Text style={styles.emptySubtitle}>
+        {searchQuery || hasActiveFilters
+          ? 'Try adjusting your filters or search terms'
+          : 'Start searching to discover halal restaurants'}
+      </Text>
+    </View>
+  );
+
+  // Error state with retry
+  const renderErrorState = () => (
+    <View style={styles.errorContainer}>
+      <Text style={styles.errorIcon}>⚠️</Text>
+      <Text style={styles.errorTitle}>Something went wrong</Text>
+      <Text style={styles.errorSubtitle}>{error}</Text>
+      <TouchableOpacity style={styles.retryButton} onPress={() => loadRestaurants()}>
+        <Text style={styles.retryButtonText}>Try again</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  // Restaurant card
+  const renderRestaurantCard = ({ item }: { item: Restaurant }) => (
+    <TouchableOpacity
+      style={styles.restaurantCard}
+      activeOpacity={0.7}
+      onPress={() => handleRestaurantPress(item.id)}
+    >
+      {/* Left: Photo */}
+      <View style={styles.photoContainer}>
+        {item.photos && item.photos.length > 0 ? (
+          <Text style={styles.photoPlaceholder}>📷</Text>
+        ) : (
+          <View style={styles.photoPlaceholderBox} />
+        )}
+      </View>
+
+      {/* Right: Info */}
+      <View style={styles.infoContainer}>
+        {/* Name and Halal Badge Row */}
+        <View style={styles.nameRow}>
+          <Text style={styles.restaurantName} numberOfLines={1}>
+            {item.name}
+          </Text>
+          <View style={[styles.halalBadge, getHalalBadgeStyle(item.halal_type)]}>
+            <Text style={styles.halalBadgeText}>
+              {getHalalBadgeLabel(item.halal_type)}
+            </Text>
+          </View>
+        </View>
+
+        {/* Cuisine types */}
+        {item.cuisine_types && item.cuisine_types.length > 0 && (
+          <Text style={styles.cuisineText} numberOfLines={1}>
+            {item.cuisine_types.join(', ')}
+          </Text>
+        )}
+
+        {/* Price and Rating Row */}
+        <View style={styles.footerRow}>
+          <Text style={styles.priceText}>{getPriceLabel(item.price_range)}</Text>
+          <View style={styles.ratingContainer}>
+            <Text style={styles.ratingEmoji}>⭐</Text>
+            <Text style={styles.ratingText}>
+              {item.average_rating?.toFixed(1) || 'N/A'}
+            </Text>
+          </View>
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {/* Search Bar */}
-      <View style={styles.searchContainer}>
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search restaurants..."
-          placeholderTextColor={colors.textLight}
+      <View style={styles.searchSection}>
+        <SearchBar
           value={searchQuery}
           onChangeText={setSearchQuery}
-          onSubmitEditing={handleSearch}
-          returnKeyType="search"
+          placeholder="Search restaurants..."
+          autoFocus={false}
         />
-        <TouchableOpacity
-          style={styles.searchButton}
-          onPress={handleSearch}
-        >
-          <Text style={styles.searchButtonText}>🔍</Text>
-        </TouchableOpacity>
       </View>
 
       {/* Filter Chips */}
-      <View style={styles.filterContainer}>
-        {/* Cuisine Filter */}
-        <View style={styles.filterSection}>
-          <Text style={styles.filterLabel}>Cuisine</Text>
+      <ScrollView
+        style={styles.filtersScrollView}
+        showsVerticalScrollIndicator={false}
+        scrollEnabled={!loading && !error}
+      >
+        {/* Cuisine Filter Row */}
+        <View style={styles.filterRowContainer}>
+          <Text style={styles.filterRowTitle}>Cuisine</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterChipsRow}
+            contentContainerStyle={styles.chipRow}
           >
             {CUISINE_TYPES.map(cuisine => (
-              <AnimatedChip
+              <TouchableOpacity
                 key={cuisine}
-                label={cuisine}
-                selected={filters.cuisine === cuisine}
-                onPress={() => handleFilterChange('cuisine', cuisine)}
-                style={{ marginRight: 8 }}
-              />
+                style={[
+                  styles.chip,
+                  selectedCuisine === cuisine && styles.chipActive,
+                ]}
+                onPress={() =>
+                  setSelectedCuisine(selectedCuisine === cuisine ? null : cuisine)
+                }
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    selectedCuisine === cuisine && styles.chipTextActive,
+                  ]}
+                >
+                  {cuisine}
+                </Text>
+              </TouchableOpacity>
             ))}
           </ScrollView>
         </View>
 
-        {/* Halal Type Filter */}
-        <View style={styles.filterSection}>
-          <Text style={styles.filterLabel}>Halal Type</Text>
+        {/* Halal Type Filter Row */}
+        <View style={styles.filterRowContainer}>
+          <Text style={styles.filterRowTitle}>Halal Type</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterChipsRow}
+            contentContainerStyle={styles.chipRow}
           >
             {HALAL_TYPES.map(type => (
-              <AnimatedChip
+              <TouchableOpacity
                 key={type.value}
-                label={type.label}
-                selected={filters.halal_type === type.value}
-                onPress={() => handleFilterChange('halal_type', type.value)}
-                style={{ marginRight: 8 }}
-              />
+                style={[
+                  styles.chip,
+                  selectedHalalType === type.value && styles.chipActive,
+                ]}
+                onPress={() =>
+                  setSelectedHalalType(
+                    selectedHalalType === type.value ? null : type.value
+                  )
+                }
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    selectedHalalType === type.value && styles.chipTextActive,
+                  ]}
+                >
+                  {type.label}
+                </Text>
+              </TouchableOpacity>
             ))}
           </ScrollView>
         </View>
 
-        {/* Price Range Filter */}
-        <View style={styles.filterSection}>
-          <Text style={styles.filterLabel}>Price Range</Text>
+        {/* Price Filter Row */}
+        <View style={styles.filterRowContainer}>
+          <Text style={styles.filterRowTitle}>Price</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterChipsRow}
+            contentContainerStyle={styles.chipRow}
           >
-            {PRICE_RANGES.map(range => (
-              <AnimatedChip
-                key={range.value}
-                label={range.label}
-                selected={filters.price_range === range.value}
-                onPress={() => handleFilterChange('price_range', range.value)}
-                style={{ marginRight: 8 }}
-              />
+            {PRICE_RANGES.map(price => (
+              <TouchableOpacity
+                key={price.value}
+                style={[
+                  styles.chip,
+                  selectedPrice === price.value && styles.chipActive,
+                ]}
+                onPress={() =>
+                  setSelectedPrice(selectedPrice === price.value ? null : price.value)
+                }
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    selectedPrice === price.value && styles.chipTextActive,
+                  ]}
+                >
+                  {price.label}
+                </Text>
+              </TouchableOpacity>
             ))}
           </ScrollView>
         </View>
-      </View>
 
-      {/* Clear Filters Button */}
-      {hasActiveFilters && (
-        <TouchableOpacity
-          style={styles.clearButton}
-          onPress={clearFilters}
-        >
-          <Text style={styles.clearButtonText}>Clear Filters</Text>
-        </TouchableOpacity>
-      )}
+        {/* Clear Filters Button */}
+        {hasActiveFilters && (
+          <TouchableOpacity
+            style={styles.clearFiltersButton}
+            onPress={handleResetFilters}
+          >
+            <Text style={styles.clearFiltersText}>Clear all filters</Text>
+          </TouchableOpacity>
+        )}
+      </ScrollView>
 
-      {/* Results */}
+      {/* Restaurant List */}
       {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
+        <View style={styles.listContainer}>
+          <FlatList
+            data={[1, 2, 3, 4, 5]}
+            renderItem={() => null}
+            scrollEnabled={false}
+            contentContainerStyle={styles.skeletonList}
+            ListHeaderComponent={renderLoadingSkeleton}
+          />
         </View>
+      ) : error ? (
+        <View style={styles.listContainer}>{renderErrorState()}</View>
+      ) : restaurants.length === 0 ? (
+        <View style={styles.listContainer}>{renderEmptyState()}</View>
       ) : (
         <FlatList
           data={restaurants}
           keyExtractor={item => item.id.toString()}
-          renderItem={({ item, index }) => (
-            <SwipeableRestaurantCard
-              restaurant={item}
-              onPress={() => handleRestaurantPress(item)}
-              onLikePress={() => handleLikePress(item)}
-              index={index}
+          renderItem={renderRestaurantCard}
+          contentContainerStyle={styles.listContentContainer}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={colors.primary}
+              title="Pull to refresh"
             />
-          )}
-          contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 20 }]}
-          ListEmptyComponent={
-            <View style={{ padding: 20 }}>
-              <EmptyState
-                icon="🔍"
-                title="No Results Found"
-                message="Try adjusting your filters or search for something else!"
-              />
-            </View>
           }
+          scrollIndicatorInsets={{ right: 1 }}
         />
       )}
-    </View>
+    </SafeAreaView>
   );
 }
+
+// Helper functions
+const getHalalBadgeStyle = (halalType?: string) => {
+  switch (halalType) {
+    case 'hand_slaughter':
+      return { backgroundColor: colors.halalHand };
+    case 'machine_slaughter':
+      return { backgroundColor: colors.halalMachine };
+    case 'halal_certified':
+      return { backgroundColor: colors.halalCertified };
+    case 'muslim_owned':
+      return { backgroundColor: colors.halalMuslimOwned };
+    default:
+      return { backgroundColor: colors.textLight };
+  }
+};
+
+const getHalalBadgeLabel = (halalType?: string) => {
+  switch (halalType) {
+    case 'hand_slaughter':
+      return 'Hand';
+    case 'machine_slaughter':
+      return 'Machine';
+    case 'halal_certified':
+      return 'Certified';
+    case 'muslim_owned':
+      return 'Muslim';
+    default:
+      return 'Halal';
+  }
+};
+
+const getPriceLabel = (priceRange?: number) => {
+  if (!priceRange) return '';
+  return '$'.repeat(priceRange);
+};
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
   },
-  searchContainer: {
-    flexDirection: 'row',
-    padding: 16,
-    paddingTop: 12,
+  searchSection: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.md,
     backgroundColor: colors.white,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
   },
-  searchInput: {
-    flex: 1,
-    height: 48,
-    backgroundColor: colors.background,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    fontSize: 16,
+  filtersScrollView: {
+    backgroundColor: colors.white,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  filterRowContainer: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+  },
+  filterRowTitle: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
     color: colors.textPrimary,
-    borderWidth: 1,
-    borderColor: colors.border,
+    marginBottom: spacing.md,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
-  searchButton: {
-    width: 48,
-    height: 48,
-    backgroundColor: colors.primary,
-    borderRadius: 12,
+  chipRow: {
+    flexDirection: 'row',
+    paddingRight: spacing.lg,
+  },
+  chip: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.full,
+    backgroundColor: '#F3F4F6',
+    marginRight: spacing.md,
     justifyContent: 'center',
     alignItems: 'center',
-    marginLeft: 12,
   },
-  searchButtonText: {
-    fontSize: 20,
-  },
-  filterContainer: {
-    backgroundColor: colors.white,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    paddingVertical: 12,
-  },
-  filterSection: {
-    marginBottom: 16,
-    paddingHorizontal: 16,
-  },
-  filterLabel: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginBottom: 10,
-  },
-  filterChipsRow: {
-    flexDirection: 'row',
-    paddingRight: 16,
-  },
-  filterChip: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: colors.background,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    marginRight: 8,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  filterChipActive: {
+  chipActive: {
     backgroundColor: colors.primary,
-    borderColor: colors.primary,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.3,
   },
-  filterChipText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textPrimary,
+  chipText: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.secondary,
   },
-  filterChipTextActive: {
+  chipTextActive: {
     color: colors.white,
-    fontWeight: '700',
   },
-  clearButton: {
-    padding: 12,
+  clearFiltersButton: {
+    marginHorizontal: spacing.lg,
+    marginVertical: spacing.md,
+    paddingVertical: spacing.md,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.primary,
     alignItems: 'center',
+  },
+  clearFiltersText: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.white,
+  },
+  listContainer: {
+    flex: 1,
+  },
+  listContentContainer: {
+    paddingHorizontal: CARD_PADDING,
+    paddingVertical: spacing.lg,
+    gap: spacing.lg,
+  },
+  restaurantCard: {
+    flexDirection: 'row',
     backgroundColor: colors.white,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderRadius: borderRadius.md,
+    overflow: 'hidden',
+    ...shadows.md.ios,
+    elevation: shadows.md.android.elevation,
+    padding: spacing.lg,
+    gap: spacing.lg,
   },
-  clearButtonText: {
+  photoContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: borderRadius.md,
+    overflow: 'hidden',
+    backgroundColor: '#F3F4F6',
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  photoPlaceholder: {
+    fontSize: 32,
+  },
+  photoPlaceholderBox: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#E5E7EB',
+  },
+  infoContainer: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  restaurantName: {
+    flex: 1,
+    fontSize: fontSize.lg,
+    fontWeight: fontWeight.bold,
+    color: colors.textPrimary,
+  },
+  halalBadge: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.sm,
+    backgroundColor: colors.primary,
+  },
+  halalBadgeText: {
+    fontSize: 10,
+    fontWeight: fontWeight.bold,
+    color: colors.white,
+  },
+  cuisineText: {
+    fontSize: fontSize.sm,
+    color: colors.textSecondary,
+    marginBottom: spacing.sm,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  priceText: {
+    fontSize: fontSize.md,
+    fontWeight: fontWeight.semibold,
+    color: colors.textPrimary,
+  },
+  ratingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  ratingEmoji: {
     fontSize: 14,
-    fontWeight: '600',
-    color: colors.primary,
   },
-  loadingContainer: {
+  ratingText: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.textPrimary,
+  },
+  emptyStateContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingTop: 100,
+    paddingHorizontal: spacing.lg,
   },
-  listContent: {
-    paddingTop: 16,
-    paddingBottom: 32,
+  emptyIcon: {
+    fontSize: 64,
+    marginBottom: spacing.lg,
   },
-  emptyContainer: {
-    padding: 60,
-    alignItems: 'center',
-  },
-  emptyText: {
-    fontSize: 18,
-    fontWeight: '600',
+  emptyTitle: {
+    fontSize: fontSize.xl,
+    fontWeight: fontWeight.bold,
     color: colors.textPrimary,
-    marginBottom: 8,
+    marginBottom: spacing.sm,
   },
-  emptySubtext: {
-    fontSize: 14,
+  emptySubtitle: {
+    fontSize: fontSize.md,
     color: colors.textSecondary,
     textAlign: 'center',
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+  },
+  errorIcon: {
+    fontSize: 64,
+    marginBottom: spacing.lg,
+  },
+  errorTitle: {
+    fontSize: fontSize.xl,
+    fontWeight: fontWeight.bold,
+    color: colors.error,
+    marginBottom: spacing.sm,
+  },
+  errorSubtitle: {
+    fontSize: fontSize.md,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: spacing.lg,
+  },
+  retryButton: {
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.primary,
+    borderRadius: borderRadius.md,
+  },
+  retryButtonText: {
+    fontSize: fontSize.md,
+    fontWeight: fontWeight.semibold,
+    color: colors.white,
+  },
+  skeletonList: {
+    paddingHorizontal: CARD_PADDING,
+    paddingVertical: spacing.lg,
+    gap: spacing.lg,
+  },
+  skeletonCard: {
+    flexDirection: 'row',
+    backgroundColor: colors.white,
+    borderRadius: borderRadius.md,
+    ...shadows.md.ios,
+    elevation: shadows.md.android.elevation,
+    padding: spacing.lg,
+    gap: spacing.lg,
+    marginBottom: spacing.md,
+  },
+  skeletonImage: {
+    width: 80,
+    height: 80,
+    borderRadius: borderRadius.md,
+    backgroundColor: '#E5E7EB',
+    flexShrink: 0,
+  },
+  skeletonLine: {
+    height: 12,
+    backgroundColor: '#E5E7EB',
+    borderRadius: borderRadius.sm,
+    marginBottom: spacing.sm,
   },
 });

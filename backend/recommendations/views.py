@@ -1,6 +1,6 @@
 """
 AI Recommendation Engine
-Simple weighted scoring algorithm for MVP
+Enhanced scoring with group recommendations and trending integration
 """
 
 from rest_framework import status
@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from django.db.models import Q, Count, F
 from restaurants.models import Restaurant, Like
 from accounts.models import User
+from recommendations.scoring import recommend_restaurants, recommend_for_group
 
 
 @api_view(['POST'])
@@ -143,6 +144,145 @@ def quick_pick(request):
     
     return Response({
         'results': results,
+        'preferences_used': {
+            'cuisine_types': cuisine_types,
+            'occasion': occasion,
+            'price_range': price_range,
+        }
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def group_pick(request):
+    """
+    Group Quick Pick recommendation endpoint
+    Takes group preferences and returns top 3 restaurants with group consensus data
+
+    Request body:
+    {
+        'group_id': int,
+        'cuisine_types': [str],
+        'occasion': str,
+        'price_range': int,
+        'latitude': float,
+        'longitude': float
+    }
+
+    Returns:
+    {
+        'results': [
+            {
+                'restaurant': {...},
+                'score': float,
+                'explanation': str,
+                'group_consensus': {
+                    'members_who_liked': int,
+                    'total_members': int
+                },
+                'is_trending': bool
+            }
+        ],
+        'group_info': {
+            'group_id': int,
+            'group_name': str,
+            'total_members': int
+        }
+    }
+    """
+    data = request.data
+
+    # Validate required fields
+    group_id = data.get('group_id')
+    if not group_id:
+        return Response(
+            {'error': 'group_id is required'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    try:
+        from groups.models import Group, GroupMembership
+        group = Group.objects.get(id=group_id)
+
+        # Verify user is a member of the group
+        is_member = GroupMembership.objects.filter(
+            group=group,
+            user=request.user
+        ).exists()
+
+        if not is_member:
+            return Response(
+                {'error': 'You are not a member of this group'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        # Get other members count for response
+        members_count = GroupMembership.objects.filter(group=group).count()
+
+    except (ImportError, Exception) as e:
+        return Response(
+            {'error': f'Group not found or groups app not available: {str(e)}'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+    # Get preferences from request
+    cuisine_types = data.get('cuisine_types', [])
+    occasion = data.get('occasion', '')
+    price_range = data.get('price_range', None)
+    latitude = data.get('latitude', None)
+    longitude = data.get('longitude', None)
+
+    # Get recommendations using the enhanced scoring engine
+    recommendations = recommend_for_group(
+        group_id=group_id,
+        cuisine_types=cuisine_types,
+        occasion=occasion,
+        price_range=price_range,
+        latitude=latitude,
+        longitude=longitude,
+        limit=3
+    )
+
+    # Check for trending status and serialize results
+    from restaurants.serializers import RestaurantSerializer
+    from analytics.models import TrendAlert
+    from datetime import timedelta
+    from django.utils import timezone
+
+    results = []
+    thirty_days_ago = timezone.now() - timedelta(days=30)
+
+    for item in recommendations:
+        # Check if restaurant is trending
+        is_trending = TrendAlert.objects.filter(
+            restaurant=item['restaurant'],
+            created_at__gte=thirty_days_ago,
+            status='rising'
+        ).exists()
+
+        restaurant_data = RestaurantSerializer(
+            item['restaurant'],
+            context={'request': request}
+        ).data
+
+        results.append({
+            'restaurant': restaurant_data,
+            'score': round(item['score'], 2),
+            'explanation': item['explanation'],
+            'group_consensus': item.get('group_consensus', {
+                'members_who_liked': 0,
+                'total_members': members_count
+            }),
+            'is_trending': is_trending
+        })
+
+    return Response({
+        'results': results,
+        'group_info': {
+            'group_id': group_id,
+            'group_name': group.name,
+            'total_members': members_count
+        },
         'preferences_used': {
             'cuisine_types': cuisine_types,
             'occasion': occasion,

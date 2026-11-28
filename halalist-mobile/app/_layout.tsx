@@ -6,10 +6,36 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="(auth)" />
-          <Stack.Screen name="(tabs)" />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            animation: 'default',
+            gestureEnabled: true,
+          }}
+        >
+          {/* Auth screens */}
+          <Stack.Screen
+            name="(auth)"
+            options={{
+              animation: 'default',
+            }}
+          />
+
+          {/* Tabs screens */}
+          <Stack.Screen
+            name="(tabs)"
+            options={{
+              animation: 'none',
+            }}
+          />
+
+          {/* Root index/home screen - handled by auth context */}
+          <Stack.Screen
+            name="index"
+            options={{
+              animation: 'none',
+            }}
+          />
         </Stack>
       </AuthProvider>
     </SafeAreaProvider>

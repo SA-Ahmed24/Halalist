@@ -25,18 +25,19 @@ export const restaurantService = {
     if (filters?.search) params.append('search', filters.search);
 
     const queryString = params.toString();
-    const url = queryString 
+    const url = queryString
       ? `${API_ENDPOINTS.RESTAURANTS}?${queryString}`
       : API_ENDPOINTS.RESTAURANTS;
 
-    const response = await api.get<Restaurant[]>(url);
+    const response = await api.get(url);
+    const data: any = response.data;
     // Handle paginated response or direct array
-    if (Array.isArray(response.data)) {
-      return response.data;
-    } else if (response.data?.results && Array.isArray(response.data.results)) {
-      return response.data.results;
+    if (Array.isArray(data)) {
+      return data;
+    } else if (data?.results && Array.isArray(data.results)) {
+      return data.results;
     } else {
-      console.error('Unexpected API response format:', response.data);
+      console.error('Unexpected API response format:', data);
       return [];
     }
   },

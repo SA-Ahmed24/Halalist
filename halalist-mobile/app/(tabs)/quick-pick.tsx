@@ -1,6 +1,6 @@
 /**
- * Quick Pick Screen
- * AI-powered restaurant recommendation based on saved preferences or current mood
+ * Quick Pick Screen - Redesigned
+ * AI-powered restaurant recommendations with a fun, polished landing page → results experience
  */
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -12,33 +12,36 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
-  Platform,
   Animated,
+  Switch,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../utils/colors';
-import { recommendationService, QuickPickResponse } from '../../services/recommendations';
-import { restaurantService } from '../../services/restaurants';
+import { theme } from '../../utils/theme';
+import { recommendationService, QuickPickResponse, GroupPickResponse } from '../../services/recommendations';
 import { preferencesService } from '../../services/preferences';
-import { useAuth } from '../../context/AuthContext';
-import RestaurantCard from '../../components/RestaurantCard';
-import { Restaurant, UserPreferences } from '../../types';
-import FoodJourneyAnimation from '../../components/FoodJourneyAnimation';
-import CelebrationAnimation from '../../components/CelebrationAnimation';
-import AnimatedChip from '../../components/AnimatedChip';
+import { groupsService } from '../../services/groups';
+import { UserPreferences, Group } from '../../types';
 
-const CUISINE_OPTIONS = [
-  'Pakistani', 'Indian', 'Turkish', 'Lebanese', 'Middle Eastern',
-  'Mediterranean', 'Afghan', 'Korean', 'Egyptian', 'American',
-];
+const OCCASION_EMOJIS: { [key: string]: string } = {
+  'quick_bite': '🍕',
+  'friends': '👫',
+  'family': '👨‍👩‍👧‍👦',
+  'date_night': '💑',
+};
 
 const OCCASION_OPTIONS = [
-  { value: 'date_night', label: 'Date Night' },
-  { value: 'family', label: 'Family' },
-  { value: 'friends', label: 'Friends' },
-  { value: 'quick_bite', label: 'Quick Bite' },
+  { value: 'quick_bite', label: 'Quick Bite', emoji: '🍕' },
+  { value: 'friends', label: 'Friends Hangout', emoji: '👫' },
+  { value: 'family', label: 'Family Dinner', emoji: '👨‍👩‍👧‍👦' },
+  { value: 'date_night', label: 'Date Night', emoji: '💑' },
+];
+
+const CUISINE_OPTIONS = [
+  'Pakistani', 'Indian', 'Turkish', 'Lebanese', 'Mediterranean',
+  'Afghan', 'Korean', 'Egyptian', 'American', 'Chinese',
 ];
 
 const PRICE_OPTIONS = [
@@ -51,380 +54,253 @@ const PRICE_OPTIONS = [
 export default function QuickPickScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { isAuthenticated } = useAuth();
-  
-  // Landing page state
-  const [showLandingPage, setShowLandingPage] = useState(true);
-  
-  // Saved preferences (loaded from backend)
-  const [savedPreferences, setSavedPreferences] = useState<UserPreferences | null>(null);
-  const [loadingPreferences, setLoadingPreferences] = useState(false);
-  
-  // Current mood preferences (temporary override)
-  const [currentMoodCuisines, setCurrentMoodCuisines] = useState<string[]>([]);
-  const [currentMoodOccasion, setCurrentMoodOccasion] = useState<string>('');
-  const [currentMoodPrice, setCurrentMoodPrice] = useState<number | null>(null);
-  const [showCurrentMoodSection, setShowCurrentMoodSection] = useState(false);
-  const [showCurrentMoodForm, setShowCurrentMoodForm] = useState(false);
-  
-  // Results
-  const [loading, setLoading] = useState(false);
-  const [results, setResults] = useState<QuickPickResponse | null>(null);
-  const [showCelebration, setShowCelebration] = useState(false);
-  const [journeyComplete, setJourneyComplete] = useState(false);
-  
-  // Landing page animations
-  const landingFadeAnim = useRef(new Animated.Value(0)).current;
-  const buttonScaleAnim = useRef(new Animated.Value(0.9)).current;
 
+  // Screen state
+  const [showLandingPage, setShowLandingPage] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [results, setResults] = useState<QuickPickResponse | GroupPickResponse | null>(null);
+
+  // Landing page preferences
+  const [selectedOccasion, setSelectedOccasion] = useState<string>('');
+  const [selectedCuisines, setSelectedCuisines] = useState<string[]>([]);
+  const [selectedPrice, setSelectedPrice] = useState<number | null>(null);
+
+  // Group quick pick state
+  const [isGroupMode, setIsGroupMode] = useState(false);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [selectedGroup, setSelectedGroup] = useState<number | null>(null);
+  const [loadingGroups, setLoadingGroups] = useState(false);
+
+  // Animations
+  const landingFadeAnim = useRef(new Animated.Value(1)).current;
+  const resultsTranslateAnim = useRef(new Animated.Value(50)).current;
+  const resultsFadeAnim = useRef(new Animated.Value(0)).current;
+
+  // Load user's groups when component mounts
   useEffect(() => {
-    // Landing page entrance animation
-    if (showLandingPage) {
+    const loadGroups = async () => {
+      try {
+        setLoadingGroups(true);
+        const userGroups = await groupsService.getGroups();
+        setGroups(userGroups);
+      } catch (error) {
+        console.error('Error loading groups:', error);
+      } finally {
+        setLoadingGroups(false);
+      }
+    };
+
+    loadGroups();
+  }, []);
+
+  // Handle transition from landing → results
+  useEffect(() => {
+    if (!showLandingPage && results) {
+      // Fade out landing, fade in + slide up results
+      Animated.parallel([
+        Animated.timing(landingFadeAnim, {
+          toValue: 0,
+          duration: 300,
+          useNativeDriver: true,
+        }),
+        Animated.timing(resultsFadeAnim, {
+          toValue: 1,
+          duration: 300,
+          useNativeDriver: true,
+        }),
+        Animated.timing(resultsTranslateAnim, {
+          toValue: 0,
+          duration: 300,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else if (showLandingPage) {
+      // Reset animations when going back to landing
       Animated.parallel([
         Animated.timing(landingFadeAnim, {
           toValue: 1,
-          duration: 600,
+          duration: 300,
           useNativeDriver: true,
         }),
-        Animated.spring(buttonScaleAnim, {
-          toValue: 1,
-          tension: 50,
-          friction: 7,
+        Animated.timing(resultsFadeAnim, {
+          toValue: 0,
+          duration: 300,
+          useNativeDriver: true,
+        }),
+        Animated.timing(resultsTranslateAnim, {
+          toValue: 50,
+          duration: 300,
           useNativeDriver: true,
         }),
       ]).start();
     }
-  }, [showLandingPage]);
+  }, [showLandingPage, results]);
 
-  const handleStartQuickPick = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    
-    // Hide landing page and start loading
-    setShowLandingPage(false);
-    setLoadingPreferences(true);
-    
-    try {
-      const prefs = await preferencesService.getPreferences();
-      
-      if (!prefs) {
-        // No preferences found - redirect to onboarding
-        router.replace('/(auth)/onboarding');
-        return;
-      }
-      
-      setSavedPreferences(prefs);
-      
-      // After preferences are loaded, fetch recommendations
-      await fetchRecommendationsFromSavedPreferences(prefs);
-    } catch (error: any) {
-      console.error('Error loading preferences:', error);
-      Alert.alert('Error', 'Failed to load preferences. Please try again.');
-      // Show landing page again on error
-      setShowLandingPage(true);
-    } finally {
-      setLoadingPreferences(false);
-    }
-  };
-
-  const handleStartCurrentMood = () => {
-    // Hide landing page and show current mood form
-    setShowLandingPage(false);
-    setShowCurrentMoodForm(true);
-  };
-
-  const fetchRecommendationsFromSavedPreferences = async (prefs?: UserPreferences) => {
-    const preferences = prefs || savedPreferences;
-    if (!preferences) return;
-
-    setLoading(true);
-    try {
-      // Convert saved preferences to QuickPickRequest format
-      const request = {
-        cuisine_types: preferences.favorite_cuisines?.length > 0 
-          ? preferences.favorite_cuisines 
-          : undefined,
-        occasion: preferences.dining_occasions?.length > 0 
-          ? preferences.dining_occasions[0] // Use first occasion if multiple
-          : undefined,
-        price_range: preferences.price_preference || undefined,
-      };
-
-      const response = await recommendationService.quickPick(request);
-      setResults(response);
-      setShowCurrentMoodSection(true); // Show current mood section after results
-      setShowCurrentMoodForm(false); // Hide form after getting results
-      
-      // Show celebration if high score
-      if (response.results.length > 0 && response.results[0].score > 80) {
-        setShowCelebration(true);
-        setTimeout(() => setShowCelebration(false), 3000);
-      }
-    } catch (error: any) {
-      console.error('Error getting recommendations:', error);
-      Alert.alert('Error', 'Failed to get recommendations. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchRecommendationsWithCurrentMood = async () => {
-    // Use current mood preferences if set, otherwise use saved preferences
-    const cuisineTypes = currentMoodCuisines.length > 0 
-      ? currentMoodCuisines 
-      : savedPreferences?.favorite_cuisines || [];
-    
-    const occasion = currentMoodOccasion 
-      ? currentMoodOccasion 
-      : savedPreferences?.dining_occasions?.[0] || undefined;
-    
-    const priceRange = currentMoodPrice !== null 
-      ? currentMoodPrice 
-      : savedPreferences?.price_preference || undefined;
-
-    if (cuisineTypes.length === 0 && !occasion && !priceRange) {
-      Alert.alert('Select Preferences', 'Please select at least one preference to find your perfect spot!');
+  // Fetch recommendations based on selected preferences
+  const handleFindSpot = async () => {
+    if (!selectedOccasion) {
+      Alert.alert('Missing Selection', 'Please select an occasion to find your perfect spot!');
       return;
     }
 
+    if (isGroupMode && !selectedGroup) {
+      Alert.alert('Missing Selection', 'Please select a group for group quick pick!');
+      return;
+    }
+
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setLoading(true);
+
     try {
-      const response = await recommendationService.quickPick({
-        cuisine_types: cuisineTypes.length > 0 ? cuisineTypes : undefined,
-        occasion: occasion || undefined,
-        price_range: priceRange || undefined,
-      });
-      setResults(response);
-      setShowCurrentMoodForm(false); // Hide form after getting results
-      
-      // Show celebration if high score
-      if (response.results.length > 0 && response.results[0].score > 80) {
-        setShowCelebration(true);
-        setTimeout(() => setShowCelebration(false), 3000);
+      const params = {
+        cuisine_types: selectedCuisines.length > 0 ? selectedCuisines : undefined,
+        occasion: selectedOccasion || undefined,
+        price_range: selectedPrice || undefined,
+      };
+
+      let response;
+      if (isGroupMode && selectedGroup) {
+        // Get group pick recommendations
+        response = await recommendationService.getGroupPick({
+          ...params,
+          group_id: selectedGroup,
+        });
+      } else {
+        // Get individual quick pick recommendations
+        response = await recommendationService.quickPick(params);
       }
+
+      setResults(response);
+      setShowLandingPage(false);
     } catch (error: any) {
       console.error('Error getting recommendations:', error);
-      Alert.alert('Error', 'Failed to get recommendations. Please try again.');
+      Alert.alert('Error', 'Failed to find recommendations. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  const toggleCuisine = (cuisine: string) => {
-    setCurrentMoodCuisines(prev =>
-      prev.includes(cuisine)
-        ? prev.filter(c => c !== cuisine)
-        : [...prev, cuisine]
-    );
-  };
-
-  const handleApplyCurrentMood = () => {
-    fetchRecommendationsWithCurrentMood();
-  };
-
-  const handlePickAgain = async () => {
-    // Clear results first to show loading state
+  // Go back to landing page
+  const handlePickAgain = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setShowLandingPage(true);
     setResults(null);
-    
-    // Use current mood preferences if set, otherwise use saved preferences
-    if (currentMoodCuisines.length > 0 || currentMoodOccasion || currentMoodPrice !== null) {
-      await fetchRecommendationsWithCurrentMood();
-    } else if (savedPreferences) {
-      await fetchRecommendationsFromSavedPreferences();
-    }
   };
 
-  const handleResetCurrentMood = () => {
-    setCurrentMoodCuisines([]);
-    setCurrentMoodOccasion('');
-    setCurrentMoodPrice(null);
+  // Navigate to restaurant details
+  const handleRestaurantPress = (restaurantId: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push(`/restaurant/${restaurantId}`);
   };
 
-  const handleRestaurantPress = (restaurant: Restaurant) => {
-    router.push(`/restaurant/${restaurant.id}`);
-  };
-
-  const handleLikePress = async (restaurant: Restaurant) => {
-    try {
-      await restaurantService.toggleLike(restaurant.id);
-      // Update results if they exist
-      if (results) {
-        const updatedResults = {
-          ...results,
-          results: results.results.map(item =>
-            item.restaurant.id === restaurant.id
-              ? {
-                  ...item,
-                  restaurant: {
-                    ...item.restaurant,
-                    is_liked: !item.restaurant.is_liked,
-                  },
-                }
-              : item
-          ),
-        };
-        setResults(updatedResults);
-      }
-    } catch (error: any) {
-      console.error('Error toggling like:', error);
-      Alert.alert('Error', 'Failed to update like. Please try again.');
-    }
-  };
-
-  // Landing page
+  // LANDING PAGE
   if (showLandingPage) {
     return (
-      <View style={[styles.container, styles.landingContainer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <Animated.View
-          style={[
-            styles.landingContent,
-            {
-              opacity: landingFadeAnim,
-            },
-          ]}
+      <Animated.View
+        style={[
+          styles.container,
+          { opacity: landingFadeAnim, paddingTop: insets.top, paddingBottom: insets.bottom },
+        ]}
+        pointerEvents={showLandingPage ? 'auto' : 'none'}
+      >
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={[styles.landingContent, { paddingBottom: insets.bottom + 20 }]}
+          showsVerticalScrollIndicator={false}
         >
+          {/* Group Toggle Section (if user has groups) */}
+          {groups.length > 0 && (
+            <View style={styles.groupToggleSection}>
+              <View style={styles.groupToggleContainer}>
+                <View>
+                  <Text style={styles.groupToggleLabel}>Group Quick Pick</Text>
+                  <Text style={styles.groupToggleDescription}>
+                    {isGroupMode ? 'Finding spots for your group' : 'Just for you'}
+                  </Text>
+                </View>
+                <Switch
+                  value={isGroupMode}
+                  onValueChange={(value) => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setIsGroupMode(value);
+                    if (!value) {
+                      setSelectedGroup(null);
+                    }
+                  }}
+                  trackColor={{ false: colors.border, true: colors.primaryLight }}
+                  thumbColor={isGroupMode ? colors.primary : colors.white}
+                />
+              </View>
+
+              {/* Group Selector Dropdown */}
+              {isGroupMode && (
+                <View style={styles.groupSelectorContainer}>
+                  <Text style={styles.groupSelectorLabel}>Select a group:</Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.groupSelectorScroll}
+                  >
+                    {groups.map(group => (
+                      <TouchableOpacity
+                        key={group.id}
+                        style={[
+                          styles.groupButton,
+                          selectedGroup === group.id && styles.groupButtonSelected,
+                        ]}
+                        onPress={() => {
+                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          setSelectedGroup(group.id);
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <Text
+                          style={[
+                            styles.groupButtonText,
+                            selectedGroup === group.id && styles.groupButtonTextSelected,
+                          ]}
+                        >
+                          {group.name}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
+            </View>
+          )}
+
+          {/* Header Section */}
           <View style={styles.landingHeader}>
             <Text style={styles.landingEmoji}>⚡</Text>
             <Text style={styles.landingTitle}>Quick Pick</Text>
             <Text style={styles.landingSubtitle}>
-              Stop scrolling, start eating!{'\n'}Get instant AI-powered recommendations.
+              Tell us what you're in the mood for and we'll find the perfect spot
             </Text>
           </View>
 
-          {/* Food Journey Animation */}
-          <FoodJourneyAnimation onComplete={() => setJourneyComplete(true)} />
-
-          <View style={styles.landingFeatures}>
-            <View style={styles.featureItem}>
-              <Text style={styles.featureIcon}>✨</Text>
-              <Text style={styles.featureText}>Personalized</Text>
-            </View>
-            <View style={styles.featureItem}>
-              <Text style={styles.featureIcon}>👥</Text>
-              <Text style={styles.featureText}>Friends' picks</Text>
-            </View>
-            <View style={styles.featureItem}>
-              <Text style={styles.featureIcon}>⚡</Text>
-              <Text style={styles.featureText}>Instant</Text>
-            </View>
-          </View>
-
-          <Animated.View
-            style={[
-              styles.landingButtons,
-              {
-                transform: [{ scale: buttonScaleAnim }],
-              },
-            ]}
-          >
-            <TouchableOpacity
-              style={[styles.landingButton, (loadingPreferences || loading) && styles.landingButtonDisabled]}
-              onPress={handleStartQuickPick}
-              disabled={loadingPreferences || loading}
-              activeOpacity={0.85}
-            >
-              {(loadingPreferences || loading) ? (
-                <ActivityIndicator color={colors.secondary} />
-              ) : (
-                <>
-                  <Text style={styles.landingButtonText}>🍽️ Find My Perfect Spot</Text>
-                  <Text style={styles.landingButtonArrow}>→</Text>
-                </>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.landingButtonSecondary}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                handleStartCurrentMood();
-              }}
-              disabled={loadingPreferences || loading}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.landingButtonSecondaryText}>🎯 Search by Current Mood</Text>
-            </TouchableOpacity>
-          </Animated.View>
-        </Animated.View>
-      </View>
-    );
-  }
-
-  // Loading preferences or recommendations
-  if (loadingPreferences || loading) {
-    return (
-      <View style={[styles.container, styles.centerContent, { paddingTop: insets.top }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>
-          {loadingPreferences ? 'Loading your preferences...' : 'Finding your perfect spots...'}
-        </Text>
-      </View>
-    );
-  }
-
-  // Current mood form view (shown when user selects "Search by Current Mood" from landing or results)
-  if (showCurrentMoodForm) {
-    return (
-      <View style={[styles.container, { paddingTop: insets.top }]}>
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 100 }]}
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.formHeader}>
-            <TouchableOpacity
-              style={styles.backButton}
-              onPress={() => {
-                setShowCurrentMoodForm(false);
-                // If we have results, go back to results, otherwise go to landing
-                if (results) {
-                  // Stay on results page
-                } else {
-                  setShowLandingPage(true);
-                }
-              }}
-            >
-              <Text style={styles.backButtonText}>← Back</Text>
-            </TouchableOpacity>
-            <Text style={styles.formTitle}>What's Your Current Mood?</Text>
-            <Text style={styles.formSubtitle}>
-              Tell us what you're in the mood for right now
-            </Text>
-          </View>
-
-          {/* Cuisine Selection */}
+          {/* Occasion Section */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>What cuisine?</Text>
-            <View style={styles.chipsContainer}>
-              {CUISINE_OPTIONS.map(cuisine => (
-                <AnimatedChip
-                  key={cuisine}
-                  label={cuisine}
-                  selected={currentMoodCuisines.includes(cuisine)}
-                  onPress={() => toggleCuisine(cuisine)}
-                />
-              ))}
-            </View>
-          </View>
-
-          {/* Occasion Selection */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>What's the vibe?</Text>
-            <View style={styles.optionsContainer}>
+            <Text style={styles.sectionLabel}>What's the occasion?</Text>
+            <View style={styles.occasionGrid}>
               {OCCASION_OPTIONS.map(option => (
                 <TouchableOpacity
                   key={option.value}
                   style={[
-                    styles.optionButton,
-                    currentMoodOccasion === option.value && styles.optionButtonActive,
+                    styles.occasionCard,
+                    selectedOccasion === option.value && styles.occasionCardSelected,
                   ]}
-                  onPress={() => setCurrentMoodOccasion(
-                    currentMoodOccasion === option.value ? '' : option.value
-                  )}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setSelectedOccasion(option.value);
+                  }}
+                  activeOpacity={0.7}
                 >
+                  <Text style={styles.occasionEmoji}>{option.emoji}</Text>
                   <Text
                     style={[
-                      styles.optionButtonText,
-                      currentMoodOccasion === option.value && styles.optionButtonTextActive,
+                      styles.occasionLabel,
+                      selectedOccasion === option.value && styles.occasionLabelSelected,
                     ]}
                   >
                     {option.label}
@@ -434,25 +310,65 @@ export default function QuickPickScreen() {
             </View>
           </View>
 
-          {/* Price Range Selection */}
+          {/* Cuisine Section */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Price range?</Text>
-            <View style={styles.priceContainer}>
+            <Text style={styles.sectionLabel}>Any cuisine preference?</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.cuisineScroll}
+            >
+              {CUISINE_OPTIONS.map(cuisine => (
+                <TouchableOpacity
+                  key={cuisine}
+                  style={[
+                    styles.cuisineChip,
+                    selectedCuisines.includes(cuisine) && styles.cuisineChipSelected,
+                  ]}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setSelectedCuisines(prev =>
+                      prev.includes(cuisine)
+                        ? prev.filter(c => c !== cuisine)
+                        : [...prev, cuisine]
+                    );
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text
+                    style={[
+                      styles.cuisineChipText,
+                      selectedCuisines.includes(cuisine) && styles.cuisineChipTextSelected,
+                    ]}
+                  >
+                    {cuisine}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+
+          {/* Price Range Section */}
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel}>Budget?</Text>
+            <View style={styles.priceGrid}>
               {PRICE_OPTIONS.map(option => (
                 <TouchableOpacity
                   key={option.value}
                   style={[
-                    styles.priceButton,
-                    currentMoodPrice === option.value && styles.priceButtonActive,
+                    styles.priceChip,
+                    selectedPrice === option.value && styles.priceChipSelected,
                   ]}
-                  onPress={() => setCurrentMoodPrice(
-                    currentMoodPrice === option.value ? null : option.value
-                  )}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setSelectedPrice(selectedPrice === option.value ? null : option.value);
+                  }}
+                  activeOpacity={0.7}
                 >
                   <Text
                     style={[
-                      styles.priceButtonText,
-                      currentMoodPrice === option.value && styles.priceButtonTextActive,
+                      styles.priceChipText,
+                      selectedPrice === option.value && styles.priceChipTextSelected,
                     ]}
                   >
                     {option.label}
@@ -464,574 +380,675 @@ export default function QuickPickScreen() {
 
           {/* CTA Button */}
           <TouchableOpacity
-            style={[styles.ctaButton, loading && styles.ctaButtonDisabled]}
-            onPress={async () => {
-              await fetchRecommendationsWithCurrentMood();
-              setShowCurrentMoodForm(false);
-            }}
-            disabled={loading}
-            activeOpacity={0.8}
+            style={[styles.ctaButton, !selectedOccasion && styles.ctaButtonDisabled]}
+            onPress={handleFindSpot}
+            disabled={!selectedOccasion || loading}
+            activeOpacity={0.85}
           >
             {loading ? (
-              <ActivityIndicator color={colors.secondary} />
+              <ActivityIndicator size="small" color={colors.white} />
             ) : (
-              <Text style={styles.ctaButtonText}>Find My Spot</Text>
+              <>
+                <Text style={styles.ctaButtonText}>Find My Spot</Text>
+                <Text style={styles.ctaButtonEmoji}>⚡</Text>
+              </>
             )}
           </TouchableOpacity>
         </ScrollView>
-      </View>
+      </Animated.View>
     );
   }
 
-  // Results view
-  if (results && !showCurrentMoodForm) {
-    return (
-      <View style={[styles.container, { paddingTop: insets.top }]}>
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={[styles.resultsContent, { paddingBottom: insets.bottom + 100 }]}
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.resultsHeader}>
-            <TouchableOpacity
-              style={styles.backButton}
-              onPress={() => {
-                setResults(null);
-                setShowLandingPage(true);
-                setCurrentMoodCuisines([]);
-                setCurrentMoodOccasion('');
-                setCurrentMoodPrice(null);
-              }}
-            >
-              <Text style={styles.backButtonText}>← Back</Text>
-            </TouchableOpacity>
-            <View style={styles.resultsHeaderTop}>
-              <Text style={styles.resultsTitle}>Your Perfect Spots</Text>
-              <TouchableOpacity
-                style={styles.currentMoodToggleButton}
-                onPress={() => setShowCurrentMoodForm(true)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.currentMoodToggleButtonText}>
-                  🎯 Current Mood
-                </Text>
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.resultsSubtitle}>
-              Based on your preferences, here are our top picks:
-            </Text>
-          </View>
-
-          {results.results.map((item, index) => (
-            <View key={item.restaurant.id} style={styles.resultCard}>
-              <View style={styles.resultBadge}>
-                <Text style={styles.resultBadgeText}>#{index + 1} Pick</Text>
-                {item.score > 80 && (
-                  <Text style={styles.perfectMatchBadge}>✨ Perfect Match!</Text>
-                )}
-              </View>
-              <RestaurantCard
-                restaurant={item.restaurant}
-                onPress={() => handleRestaurantPress(item.restaurant)}
-                onLikePress={() => handleLikePress(item.restaurant)}
-              />
-              <View style={styles.explanationBox}>
-                <Text style={styles.explanationIcon}>💡</Text>
-                <Text style={styles.explanationText}>{item.explanation}</Text>
-              </View>
-            </View>
-          ))}
-          
-          {/* Celebration Animation */}
-          <CelebrationAnimation visible={showCelebration} />
-
-          <TouchableOpacity
-            style={styles.pickAgainButton}
-            onPress={handlePickAgain}
-            disabled={loading}
-            activeOpacity={0.8}
-          >
-            {loading ? (
-              <ActivityIndicator color={colors.white} />
-            ) : (
-              <Text style={styles.pickAgainButtonText}>Pick Again</Text>
-            )}
-          </TouchableOpacity>
-        </ScrollView>
-      </View>
-    );
-  }
-
-  // Initial loading state (fetching recommendations)
-  if (loading) {
-    return (
-      <View style={[styles.container, styles.centerContent, { paddingTop: insets.top }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>Finding your perfect spots...</Text>
-      </View>
-    );
-  }
-
-  // This should not be reached, but fallback just in case
+  // RESULTS PAGE
   return (
-    <View style={[styles.container, styles.centerContent, { paddingTop: insets.top }]}>
-      <ActivityIndicator size="large" color={colors.primary} />
-      <Text style={styles.loadingText}>Loading...</Text>
-    </View>
+    <Animated.View
+      style={[
+        styles.container,
+        {
+          opacity: resultsFadeAnim,
+          transform: [{ translateY: resultsTranslateAnim }],
+          paddingTop: insets.top,
+          paddingBottom: insets.bottom,
+        },
+      ]}
+      pointerEvents={!showLandingPage ? 'auto' : 'none'}
+    >
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={[styles.resultsContent, { paddingBottom: insets.bottom + 20 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Header with Back Button */}
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={handlePickAgain}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.backButtonText}>← Back</Text>
+        </TouchableOpacity>
+
+        {/* Results Header */}
+        <View style={styles.resultsHeader}>
+          <Text style={styles.resultsTitle}>Your Top Picks</Text>
+          <Text style={styles.resultsSubtitle}>🎯 Based on your preferences</Text>
+        </View>
+
+        {/* Results Cards */}
+        {results ? (
+          results.results.slice(0, 3).map((item, index) => {
+            const matchPercentage = Math.round(item.score * 100);
+            const groupConsensus = 'group_consensus' in item ? item.group_consensus : undefined;
+            const isTrending = 'is_trending' in item ? item.is_trending : false;
+
+            return (
+              <TouchableOpacity
+                key={item.restaurant.id}
+                style={styles.resultCard}
+                onPress={() => handleRestaurantPress(String(item.restaurant.id))}
+                activeOpacity={0.85}
+              >
+                {/* Rank Badge */}
+                <View style={styles.rankBadge}>
+                  <Text style={styles.rankBadgeText}>#{index + 1}</Text>
+                </View>
+
+                {/* Trending Badge */}
+                {isTrending && (
+                  <View style={styles.trendingBadge}>
+                    <Text style={styles.trendingBadgeText}>🔥 Trending</Text>
+                  </View>
+                )}
+
+                {/* Card Content */}
+                <View style={styles.resultCardContent}>
+                  {/* Restaurant Name & Cuisine */}
+                  <Text style={styles.restaurantName}>{item.restaurant.name}</Text>
+                  <Text style={styles.restaurantCuisine}>
+                    {item.restaurant.cuisine_types?.join(', ') || 'Mixed Cuisine'}
+                  </Text>
+
+                  {/* Badges Row */}
+                  <View style={styles.badgesRow}>
+                    {item.restaurant.halal_type && (
+                      <View style={styles.halalBadge}>
+                        <Text style={styles.halalBadgeText}>
+                          {item.restaurant.halal_type === 'hand_slaughter'
+                            ? '✓ Halal'
+                            : '✓ Certified'}
+                        </Text>
+                      </View>
+                    )}
+                    {item.restaurant.average_rating && (
+                      <View style={styles.ratingBadge}>
+                        <Text style={styles.ratingBadgeText}>
+                          ⭐ {item.restaurant.average_rating}
+                        </Text>
+                      </View>
+                    )}
+                    {item.restaurant.price_range && (
+                      <View style={styles.priceBadge}>
+                        <Text style={styles.priceBadgeText}>
+                          {'$'.repeat(item.restaurant.price_range)}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+
+                  {/* Group Consensus Indicator */}
+                  {groupConsensus && (
+                    <View style={styles.groupConsensusContainer}>
+                      <Text style={styles.groupConsensusText}>
+                        👥 {groupConsensus.members_who_liked}/{groupConsensus.total_members} members love this
+                      </Text>
+                    </View>
+                  )}
+
+                  {/* Match Score */}
+                  <View style={styles.matchScoreContainer}>
+                    <Text style={styles.matchScore}>{matchPercentage}% Match</Text>
+                  </View>
+
+                  {/* AI Explanation */}
+                  <Text style={styles.explanation}>{item.explanation}</Text>
+
+                  {/* View Details Link */}
+                  <View style={styles.viewDetailsContainer}>
+                    <Text style={styles.viewDetailsText}>View Details</Text>
+                    <Text style={styles.viewDetailsArrow}>→</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          })
+        ) : (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={styles.loadingText}>Finding your perfect spots...</Text>
+          </View>
+        )}
+
+        {/* Pick Again Button */}
+        <TouchableOpacity
+          style={styles.pickAgainButton}
+          onPress={handlePickAgain}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.pickAgainButtonText}>Pick Again</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    </Animated.View>
   );
 
 }
 
 const styles = StyleSheet.create({
+  // Container & Layout
   container: {
     flex: 1,
     backgroundColor: colors.background,
   },
-  centerContent: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: colors.textSecondary,
-  },
   scrollView: {
     flex: 1,
   },
-  content: {
-    padding: 20,
-    paddingTop: 16,
-  },
-  header: {
-    marginBottom: 32,
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 16,
-    color: colors.textSecondary,
-    lineHeight: 24,
-  },
-  section: {
-    marginBottom: 32,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginBottom: 16,
-  },
-  chipsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  chip: {
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: colors.white,
-    borderWidth: 2,
-    borderColor: colors.border,
-    marginBottom: 8,
-  },
-  chipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  chipText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  chipTextActive: {
-    color: colors.white,
-  },
-  optionsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  optionButton: {
-    flex: 1,
-    minWidth: '45%',
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    borderRadius: 12,
-    backgroundColor: colors.white,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: 'center',
-  },
-  optionButtonActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  optionButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  optionButtonTextActive: {
-    color: colors.white,
-  },
-  priceContainer: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  priceButton: {
-    flex: 1,
-    paddingVertical: 16,
-    borderRadius: 12,
-    backgroundColor: colors.white,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: 'center',
-  },
-  priceButtonActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  priceButtonText: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  priceButtonTextActive: {
-    color: colors.white,
-  },
-  ctaButton: {
-    backgroundColor: colors.accent,
-    paddingVertical: 18,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 8,
-    marginBottom: 32,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 5,
-  },
-  ctaButtonDisabled: {
-    opacity: 0.6,
-  },
-  ctaButtonText: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.secondary,
-  },
-  // Results styles
-  resultsContent: {
-    padding: 20,
-    paddingTop: 16,
-  },
-  resultsHeader: {
-    marginBottom: 24,
-  },
-  resultsHeaderTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 8,
-    marginBottom: 8,
-    gap: 12,
-  },
-  resultsTitle: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    flex: 1,
-    textAlign: 'left',
-  },
-  currentMoodToggleButton: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-  },
-  currentMoodToggleButtonText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.white,
-  },
-  resultsSubtitle: {
-    fontSize: 16,
-    color: colors.textSecondary,
-  },
-  resultCard: {
-    marginBottom: 24,
-    position: 'relative',
-  },
-  resultBadge: {
-    position: 'absolute',
-    top: 8,
-    left: 24,
-    zIndex: 10,
-    backgroundColor: colors.accent,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  resultBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.secondary,
-  },
-  perfectMatchBadge: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: colors.secondary,
-    marginTop: 2,
-  },
-  explanationBox: {
-    backgroundColor: colors.white,
-    padding: 16,
-    borderRadius: 12,
-    marginTop: 12,
-    marginHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    borderLeftWidth: 4,
-    borderLeftColor: colors.primary,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  explanationIcon: {
-    fontSize: 20,
-    marginRight: 12,
-  },
-  explanationText: {
-    flex: 1,
-    fontSize: 15,
-    color: colors.textSecondary,
-    lineHeight: 22,
-  },
-  pickAgainButton: {
-    backgroundColor: colors.primary,
-    paddingVertical: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 16,
-    marginBottom: 32,
-  },
-  pickAgainButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.white,
-  },
-  // Current Mood Section
-  currentMoodSection: {
-    backgroundColor: colors.white,
-    borderRadius: 16,
-    padding: 20,
-    marginTop: 16,
-    marginBottom: 16,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  // Form styles (for current mood form from landing)
-  formHeader: {
-    marginBottom: 32,
-  },
-  backButton: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    minWidth: 60,
-  },
-  backButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  formTitle: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    marginBottom: 8,
-  },
-  formSubtitle: {
-    fontSize: 16,
-    color: colors.textSecondary,
-    lineHeight: 22,
-  },
-  currentMoodHeader: {
-    marginBottom: 24,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  currentMoodTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginBottom: 4,
-  },
-  currentMoodSubtitle: {
-    fontSize: 14,
-    color: colors.textSecondary,
-  },
-  currentMoodActions: {
-    marginTop: 16,
-    gap: 12,
-  },
-  applyMoodButton: {
-    backgroundColor: colors.accent,
-    paddingVertical: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 5,
-  },
-  applyMoodButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.secondary,
-  },
-  resetMoodButton: {
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: colors.border,
-  },
-  resetMoodButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  // Landing Page styles
-  landingContainer: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
+
+  // ========== LANDING PAGE ==========
   landingContent: {
-    flex: 1,
-    justifyContent: 'space-between',
-    padding: 20,
-    paddingTop: 20,
-    paddingBottom: 20,
+    paddingHorizontal: theme.spacing.xl,
+    paddingTop: theme.spacing.lg,
+    paddingBottom: theme.spacing.xxl,
   },
+
+  // Group Toggle Section
+  groupToggleSection: {
+    marginBottom: theme.spacing.xxxl,
+    backgroundColor: colors.groupLight,
+    borderRadius: theme.borderRadius.lg,
+    padding: theme.spacing.lg,
+  },
+
+  groupToggleContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+
+  groupToggleLabel: {
+    fontSize: theme.fontSize.lg,
+    fontWeight: theme.fontWeight.semibold,
+    color: colors.textPrimary,
+    marginBottom: theme.spacing.xs,
+  },
+
+  groupToggleDescription: {
+    fontSize: theme.fontSize.sm,
+    color: colors.textSecondary,
+  },
+
+  groupSelectorContainer: {
+    marginTop: theme.spacing.lg,
+  },
+
+  groupSelectorLabel: {
+    fontSize: theme.fontSize.md,
+    fontWeight: theme.fontWeight.semibold,
+    color: colors.textPrimary,
+    marginBottom: theme.spacing.md,
+  },
+
+  groupSelectorScroll: {
+    paddingHorizontal: theme.spacing.sm,
+    gap: theme.spacing.md,
+  },
+
+  groupButton: {
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
+    borderRadius: theme.borderRadius.full,
+    backgroundColor: colors.white,
+    borderWidth: 2,
+    borderColor: colors.border,
+    marginHorizontal: theme.spacing.sm,
+  },
+
+  groupButtonSelected: {
+    backgroundColor: colors.group,
+    borderColor: colors.group,
+  },
+
+  groupButtonText: {
+    fontSize: theme.fontSize.md,
+    fontWeight: theme.fontWeight.semibold,
+    color: colors.textPrimary,
+  },
+
+  groupButtonTextSelected: {
+    color: colors.white,
+  },
+
+  // Landing Header
   landingHeader: {
     alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 24,
+    marginBottom: theme.spacing.xxxl,
   },
+
   landingEmoji: {
-    fontSize: 60,
-    marginBottom: 12,
+    fontSize: 64,
+    marginBottom: theme.spacing.lg,
   },
+
   landingTitle: {
-    fontSize: 32,
-    fontWeight: '800',
+    fontSize: 28,
+    fontWeight: theme.fontWeight.bold,
     color: colors.textPrimary,
-    marginBottom: 8,
+    marginBottom: theme.spacing.md,
     textAlign: 'center',
   },
+
   landingSubtitle: {
     fontSize: 15,
     color: colors.textSecondary,
     textAlign: 'center',
-    lineHeight: 20,
-    paddingHorizontal: 16,
+    lineHeight: 22,
+    paddingHorizontal: theme.spacing.lg,
   },
-  landingFeatures: {
+
+  // Common Section Styling
+  section: {
+    marginBottom: theme.spacing.xxxl,
+  },
+
+  sectionLabel: {
+    fontSize: theme.fontSize.lg,
+    fontWeight: theme.fontWeight.semibold,
+    color: colors.textPrimary,
+    marginBottom: theme.spacing.lg,
+  },
+
+  // Occasion Cards (2x2 Grid)
+  occasionGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 24,
-    gap: 8,
+    flexWrap: 'wrap',
+    gap: theme.spacing.lg,
   },
-  featureItem: {
+
+  occasionCard: {
     flex: 1,
-    flexDirection: 'column',
-    alignItems: 'center',
+    minWidth: '45%',
     backgroundColor: colors.white,
-    padding: 12,
-    borderRadius: 12,
+    borderRadius: theme.borderRadius.lg,
+    padding: theme.spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.border,
     shadowColor: colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
-    shadowRadius: 4,
+    shadowRadius: theme.borderRadius.md,
     elevation: 2,
   },
-  featureIcon: {
-    fontSize: 24,
-    marginBottom: 6,
+
+  occasionCardSelected: {
+    backgroundColor: colors.primaryLight,
+    borderColor: colors.primary,
+    shadowColor: colors.primary,
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
   },
-  featureText: {
-    fontSize: 12,
-    fontWeight: '600',
+
+  occasionEmoji: {
+    fontSize: 36,
+    marginBottom: theme.spacing.md,
+  },
+
+  occasionLabel: {
+    fontSize: theme.fontSize.md,
+    fontWeight: theme.fontWeight.semibold,
     color: colors.textPrimary,
     textAlign: 'center',
   },
-  landingButton: {
-    backgroundColor: colors.accent,
-    paddingVertical: 18,
-    paddingHorizontal: 32,
-    borderRadius: 16,
+
+  occasionLabelSelected: {
+    color: colors.primary,
+    fontWeight: theme.fontWeight.bold,
+  },
+
+  // Cuisine Chips (Horizontal Scroll)
+  cuisineScroll: {
+    paddingHorizontal: theme.spacing.sm,
+    gap: theme.spacing.md,
+  },
+
+  cuisineChip: {
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
+    borderRadius: theme.borderRadius.full,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginHorizontal: theme.spacing.sm,
+  },
+
+  cuisineChipSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+
+  cuisineChipText: {
+    fontSize: theme.fontSize.md,
+    fontWeight: theme.fontWeight.semibold,
+    color: colors.textPrimary,
+  },
+
+  cuisineChipTextSelected: {
+    color: colors.white,
+  },
+
+  // Price Range Chips
+  priceGrid: {
     flexDirection: 'row',
+    gap: theme.spacing.md,
+  },
+
+  priceChip: {
+    flex: 1,
+    paddingVertical: theme.spacing.lg,
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: colors.white,
+    borderWidth: 2,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.black,
+  },
+
+  priceChipSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+
+  priceChipText: {
+    fontSize: 18,
+    fontWeight: theme.fontWeight.bold,
+    color: colors.textPrimary,
+  },
+
+  priceChipTextSelected: {
+    color: colors.white,
+  },
+
+  // CTA Button
+  ctaButton: {
+    backgroundColor: colors.primary,
+    paddingVertical: 16,
+    borderRadius: theme.borderRadius.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: theme.spacing.md,
+    marginTop: theme.spacing.xl,
+    marginBottom: theme.spacing.xxxl,
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.3,
     shadowRadius: 12,
     elevation: 8,
   },
-  landingButtonDisabled: {
-    opacity: 0.7,
+
+  ctaButtonDisabled: {
+    opacity: 0.5,
   },
-  landingButtonText: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.secondary,
-    marginRight: 8,
+
+  ctaButtonText: {
+    fontSize: 16,
+    fontWeight: theme.fontWeight.bold,
+    color: colors.white,
   },
-  landingButtonArrow: {
+
+  ctaButtonEmoji: {
+    fontSize: 18,
+  },
+
+  // ========== RESULTS PAGE ==========
+  resultsContent: {
+    paddingHorizontal: theme.spacing.xl,
+    paddingTop: theme.spacing.lg,
+    paddingBottom: theme.spacing.xxl,
+  },
+
+  backButton: {
+    paddingVertical: theme.spacing.md,
+    paddingHorizontal: theme.spacing.md,
+    marginBottom: theme.spacing.lg,
+  },
+
+  backButtonText: {
+    fontSize: 16,
+    fontWeight: theme.fontWeight.semibold,
+    color: colors.primary,
+  },
+
+  // Results Header
+  resultsHeader: {
+    marginBottom: theme.spacing.xxxl,
+  },
+
+  resultsTitle: {
     fontSize: 24,
-    fontWeight: '700',
-    color: colors.secondary,
+    fontWeight: theme.fontWeight.bold,
+    color: colors.textPrimary,
+    marginBottom: theme.spacing.sm,
   },
-  landingButtons: {
-    gap: 12,
+
+  resultsSubtitle: {
+    fontSize: theme.fontSize.md,
+    color: colors.textSecondary,
   },
-  landingButtonSecondary: {
+
+  // Result Cards
+  resultCard: {
     backgroundColor: colors.white,
-    paddingVertical: 16,
-    paddingHorizontal: 32,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: colors.primary,
+    borderRadius: theme.borderRadius.lg,
+    padding: theme.spacing.lg,
+    marginBottom: theme.spacing.xl,
+    shadowColor: colors.black,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+
+  rankBadge: {
+    position: 'absolute',
+    top: theme.spacing.lg,
+    left: theme.spacing.lg,
+    backgroundColor: colors.primary,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowColor: colors.primary,
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+
+  rankBadgeText: {
+    fontSize: 14,
+    fontWeight: theme.fontWeight.bold,
+    color: colors.white,
+  },
+
+  trendingBadge: {
+    position: 'absolute',
+    top: theme.spacing.lg,
+    right: theme.spacing.lg,
+    backgroundColor: colors.trending,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
+    borderRadius: theme.borderRadius.full,
+    shadowColor: colors.trending,
+    shadowOpacity: 0.3,
     shadowRadius: 4,
     elevation: 2,
   },
-  landingButtonSecondaryText: {
-    fontSize: 16,
-    fontWeight: '700',
+
+  trendingBadgeText: {
+    fontSize: 12,
+    fontWeight: theme.fontWeight.bold,
+    color: colors.white,
+  },
+
+  resultCardContent: {
+    marginTop: theme.spacing.lg,
+  },
+
+  restaurantName: {
+    fontSize: 18,
+    fontWeight: theme.fontWeight.bold,
+    color: colors.textPrimary,
+    marginBottom: theme.spacing.xs,
+  },
+
+  restaurantCuisine: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    marginBottom: theme.spacing.md,
+  },
+
+  // Badges Row
+  badgesRow: {
+    flexDirection: 'row',
+    gap: theme.spacing.md,
+    marginBottom: theme.spacing.lg,
+    flexWrap: 'wrap',
+  },
+
+  halalBadge: {
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
+    borderRadius: theme.borderRadius.full,
+  },
+
+  halalBadgeText: {
+    fontSize: 12,
+    fontWeight: theme.fontWeight.semibold,
     color: colors.primary,
+  },
+
+  ratingBadge: {
+    backgroundColor: colors.accentLight,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
+    borderRadius: theme.borderRadius.full,
+  },
+
+  ratingBadgeText: {
+    fontSize: 12,
+    fontWeight: theme.fontWeight.semibold,
+    color: colors.textPrimary,
+  },
+
+  priceBadge: {
+    backgroundColor: colors.border,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
+    borderRadius: theme.borderRadius.full,
+  },
+
+  priceBadgeText: {
+    fontSize: 12,
+    fontWeight: theme.fontWeight.semibold,
+    color: colors.textSecondary,
+  },
+
+  // Group Consensus
+  groupConsensusContainer: {
+    backgroundColor: colors.groupLight,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
+    borderRadius: theme.borderRadius.md,
+    marginBottom: theme.spacing.md,
+  },
+
+  groupConsensusText: {
+    fontSize: 13,
+    fontWeight: theme.fontWeight.semibold,
+    color: colors.group,
+  },
+
+  // Match Score
+  matchScoreContainer: {
+    marginBottom: theme.spacing.md,
+  },
+
+  matchScore: {
+    fontSize: 14,
+    fontWeight: theme.fontWeight.bold,
+    color: colors.primary,
+  },
+
+  // Explanation
+  explanation: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    fontStyle: 'italic',
+    lineHeight: 18,
+    marginBottom: theme.spacing.lg,
+  },
+
+  // View Details
+  viewDetailsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+  },
+
+  viewDetailsText: {
+    fontSize: 14,
+    fontWeight: theme.fontWeight.semibold,
+    color: colors.primary,
+  },
+
+  viewDetailsArrow: {
+    fontSize: 16,
+    color: colors.primary,
+    fontWeight: theme.fontWeight.bold,
+  },
+
+  // Loading State
+  loadingContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: theme.spacing.xxxl,
+  },
+
+  loadingText: {
+    marginTop: theme.spacing.lg,
+    fontSize: 16,
+    color: colors.textSecondary,
+  },
+
+  // Pick Again Button
+  pickAgainButton: {
+    backgroundColor: colors.primary,
+    paddingVertical: 16,
+    borderRadius: theme.borderRadius.lg,
+    alignItems: 'center',
+    marginTop: theme.spacing.xl,
+    marginBottom: theme.spacing.xxxl,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+
+  pickAgainButtonText: {
+    fontSize: 16,
+    fontWeight: theme.fontWeight.bold,
+    color: colors.white,
   },
 });

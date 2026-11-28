@@ -22,6 +22,8 @@ class UserSerializer(serializers.ModelSerializer):
             'profile_photo',
             'phone_number',
             'location',
+            'bio',
+            'is_restaurant_owner',
             'created_at',
         ]
         read_only_fields = ['id', 'created_at']

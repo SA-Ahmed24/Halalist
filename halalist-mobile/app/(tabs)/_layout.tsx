@@ -1,38 +1,40 @@
 import { Tabs } from 'expo-router';
-import { Text, Platform, View, StyleSheet, TouchableOpacity } from 'react-native';
+import { Platform, View, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, usePathname } from 'expo-router';
+import { usePathname } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../utils/colors';
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const pathname = usePathname();
-  
+
+  const isQuickPickActive = pathname?.includes('quick-pick');
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textSecondary,
+        tabBarInactiveTintColor: '#94A3B8', // Gray (#94A3B8)
         tabBarStyle: {
           backgroundColor: colors.white,
-          borderTopColor: colors.border,
-          borderTopWidth: 1,
-          height: 70 + (Platform.OS === 'ios' ? insets.bottom : 0),
-          paddingBottom: Platform.OS === 'ios' ? insets.bottom : 10,
+          borderTopColor: '#E5E7EB',
+          borderTopWidth: 0.5,
+          height: 60 + (Platform.OS === 'ios' ? insets.bottom : 0),
+          paddingBottom: Platform.OS === 'ios' ? insets.bottom : 8,
           paddingTop: 8,
-          shadowColor: colors.black,
-          shadowOffset: { width: 0, height: -2 },
-          shadowOpacity: 0.1,
-          shadowRadius: 8,
-          elevation: 10,
+          paddingHorizontal: 0,
+          // Remove shadows for a cleaner look, or keep subtle elevation
+          shadowColor: 'transparent',
+          elevation: 0,
           position: 'relative',
         },
         tabBarLabelStyle: {
           fontSize: 11,
-          fontWeight: '600' as const,
+          fontWeight: '500' as const,
           marginTop: 4,
+          marginBottom: 0,
         },
         tabBarIconStyle: {
           marginTop: 0,
@@ -40,63 +42,94 @@ export default function TabsLayout() {
         tabBarShowLabel: true,
       }}
     >
+      {/* Home Tab */}
       <Tabs.Screen
         name="index"
         options={{
           title: 'Home',
           tabBarIcon: ({ color, focused }) => (
-            <Text style={{ fontSize: 24, color: focused ? colors.primary : colors.textSecondary }}>🏠</Text>
+            <Ionicons
+              name={focused ? 'home' : 'home-outline'}
+              size={24}
+              color={color}
+            />
           ),
         }}
       />
+
+      {/* Search Tab */}
       <Tabs.Screen
         name="search"
         options={{
           title: 'Search',
           tabBarIcon: ({ color, focused }) => (
-            <Text style={{ fontSize: 24, color: focused ? colors.primary : colors.textSecondary }}>🔍</Text>
+            <Ionicons
+              name={focused ? 'search' : 'search-outline'}
+              size={24}
+              color={color}
+            />
           ),
         }}
       />
+
+      {/* Quick Pick Tab - Center with elevated button */}
       <Tabs.Screen
         name="quick-pick"
         options={{
-          title: '',
-          tabBarIcon: ({ color, focused }) => {
-            const isActive = pathname?.includes('quick-pick');
-            return (
-              <View style={styles.quickPickButton}>
-                <View style={[styles.quickPickCircle, { backgroundColor: colors.accent }]}>
-                  <Text style={styles.quickPickIcon}>⚡</Text>
-                </View>
+          title: 'Quick Pick',
+          tabBarIcon: ({ focused }) => (
+            <View style={styles.quickPickContainer}>
+              <View
+                style={[
+                  styles.quickPickCircle,
+                  isQuickPickActive && styles.quickPickCircleActive,
+                ]}
+              >
+                <Ionicons
+                  name={isQuickPickActive ? 'flash' : 'flash-outline'}
+                  size={28}
+                  color={colors.white}
+                />
               </View>
-            );
-          },
-          tabBarActiveTintColor: colors.accent,
-          tabBarLabel: 'Quick Pick',
+            </View>
+          ),
+          tabBarLabel: '',
           tabBarLabelStyle: {
             fontSize: 11,
-            fontWeight: '600' as const,
+            fontWeight: '500' as const,
             marginTop: 0,
-            marginBottom: 4,
+            marginBottom: 0,
+            display: 'none',
           },
         }}
       />
+
+      {/* Friends Tab */}
       <Tabs.Screen
         name="friends"
         options={{
           title: 'Friends',
           tabBarIcon: ({ color, focused }) => (
-            <Text style={{ fontSize: 24, color: focused ? colors.primary : colors.textSecondary }}>👥</Text>
+            <Ionicons
+              name={focused ? 'people' : 'people-outline'}
+              size={24}
+              color={color}
+            />
           ),
         }}
       />
+
+      {/* Profile Tab */}
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',
           tabBarIcon: ({ color, focused }) => (
-            <Text style={{ fontSize: 24, color: focused ? colors.primary : colors.textSecondary }}>👤</Text>
+            <Ionicons
+              name={focused ? 'person' : 'person-outline'}
+              size={24}
+              color={color}
+            />
           ),
         }}
       />
@@ -105,29 +138,29 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  quickPickButton: {
+  quickPickContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -25, // Lift it above the tab bar
+    marginTop: -30, // Elevate the button above the tab bar
   },
   quickPickCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: colors.accent,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: colors.primary, // Emerald (#10B981)
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: colors.accent,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
     shadowRadius: 12,
-    elevation: 10,
-    borderWidth: 4,
+    elevation: 12,
+    borderWidth: 3,
     borderColor: colors.white,
   },
-  quickPickIcon: {
-    fontSize: 26,
-    color: colors.secondary,
-    fontWeight: '900',
+  quickPickCircleActive: {
+    backgroundColor: '#059669', // Slightly darker emerald on active
+    shadowOpacity: 0.5,
+    elevation: 14,
   },
 });

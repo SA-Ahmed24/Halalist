@@ -21,7 +21,7 @@ from django.conf.urls.static import static
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    
+
     # API routes
     path('api/auth/', include('accounts.urls')),  # signup, login, refresh
     path('api/users/', include('accounts.urls')),  # me/
@@ -29,6 +29,9 @@ urlpatterns = [
     path('api/recommendations/', include('recommendations.urls')),
     path('api/friends/', include('social.urls')),
     path('api/preferences/', include('preferences.urls')),
+    path('api/groups/', include('groups.urls')),
+    path('api/expenses/', include('expenses.urls')),
+    path('api/analytics/', include('analytics.urls')),
 ]
 
 # Serve media files in development

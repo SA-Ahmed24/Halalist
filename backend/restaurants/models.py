@@ -52,6 +52,22 @@ class Restaurant(models.Model):
     )
     review_count = models.IntegerField(default=0)
     
+    # Ownership & B2B
+    owner = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='owned_restaurants',
+        help_text="Restaurant owner/manager account"
+    )
+    SUBSCRIPTION_CHOICES = [
+        ('basic', 'Basic ($300/mo)'),
+        ('premium', 'Premium ($500/mo)'),
+    ]
+    subscription_tier = models.CharField(
+        max_length=10, choices=SUBSCRIPTION_CHOICES,
+        null=True, blank=True,
+        help_text="Active subscription tier"
+    )
+
     # Metadata
     is_verified = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)

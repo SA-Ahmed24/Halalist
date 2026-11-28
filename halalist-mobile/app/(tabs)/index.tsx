@@ -1,9 +1,9 @@
 /**
- * Home Screen
- * Main feed showing restaurants with hero section and scrollable cards
+ * Home Screen - Redesigned
+ * Clean, modern home screen with greeting, quick pick CTA, moods, and restaurant recommendations
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -13,96 +13,63 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
-  Animated,
+  StatusBar,
+  FlatList,
+  Dimensions,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Restaurant } from '../../types';
 import { colors } from '../../utils/colors';
+import { fontSize, fontWeight, spacing, borderRadius, shadows } from '../../utils/theme';
 import { restaurantService } from '../../services/restaurants';
-import RestaurantCard from '../../components/RestaurantCard';
-import FoodPullToRefresh from '../../components/FoodPullToRefresh';
-import EmptyState from '../../components/EmptyState';
-import LiveActivityFeed from '../../components/LiveActivityFeed';
-import MoodCard from '../../components/MoodCard';
-import StreakBadge from '../../components/StreakBadge';
-import DailyChallenge from '../../components/DailyChallenge';
-import PersonalizedInsight from '../../components/PersonalizedInsight';
+import { useAuth } from '../../context/AuthContext';
+import SectionHeader from '../../components/SectionHeader';
+import LoadingSkeleton from '../../components/LoadingSkeleton';
 
 const MOODS = [
-  { id: 'hungry', label: 'Empty Stomach Hungry', icon: '😤', color: '#FF5722', friendCount: 12 },
-  { id: 'date', label: 'Date Night', icon: '🌹', color: '#E91E63', friendCount: 8 },
-  { id: 'budget', label: 'Budget Eats', icon: '💰', color: '#2196F3', friendCount: 15 },
-  { id: 'healthy', label: 'Healthy-ish', icon: '🥗', color: '#4CAF50', friendCount: 6 },
-  { id: 'quick', label: 'Quick Bite', icon: '⚡', color: colors.accent, friendCount: 20 },
-  { id: 'family', label: 'Family', icon: '👨‍👩‍👧‍👦', color: '#FF9800', friendCount: 10 },
+  { id: 'quick-bite', label: 'Quick Bite', icon: '🍕', color: '#FF5722' },
+  { id: 'friends', label: 'With Friends', icon: '👫', color: '#E91E63' },
+  { id: 'family', label: 'Family Dinner', icon: '👨‍👩‍👧‍👦', color: '#FF9800' },
+  { id: 'date', label: 'Date Night', icon: '💑', color: '#E91E63' },
+  { id: 'budget', label: 'Budget Eats', icon: '💰', color: '#2196F3' },
+  { id: 'special', label: 'Something Special', icon: '✨', color: '#9C27B0' },
 ];
+
+const { width } = Dimensions.get('window');
+const MINI_CARD_WIDTH = (width - 56) / 2; // 2 columns with 16px padding and gap
 
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const { user } = useAuth();
+  const [popularRestaurants, setPopularRestaurants] = useState<Restaurant[]>([]);
+  const [friendsFavourites, setFriendsFavourites] = useState<Restaurant[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [selectedMood, setSelectedMood] = useState<string | null>(null);
-  
-  // Gamification state
-  const [quickPickStreak, setQuickPickStreak] = useState(5); // Example: 5 day streak
-  const [dailyChallenges, setDailyChallenges] = useState([
-    {
-      id: '1',
-      title: 'Use Quick Pick 3 times',
-      description: 'Get instant recommendations',
-      icon: '⚡',
-      progress: 1,
-      target: 3,
-      reward: '🏆',
-    },
-    {
-      id: '2',
-      title: 'Discover a new cuisine',
-      description: 'Try something different today',
-      icon: '🌍',
-      progress: 0,
-      target: 1,
-      reward: '⭐',
-    },
-    {
-      id: '3',
-      title: 'Like 5 restaurants',
-      description: 'Build your favorites list',
-      icon: '❤️',
-      progress: 2,
-      target: 5,
-      reward: '💎',
-    },
-  ]);
-  
-  
-  // Hero section animations
-  const heroFadeAnim = useRef(new Animated.Value(0)).current;
-  const heroSlideAnim = useRef(new Animated.Value(30)).current;
-  const ctaScaleAnim = useRef(new Animated.Value(0.9)).current;
+  const [error, setError] = useState<string | null>(null);
 
   const loadRestaurants = async () => {
     try {
+      setError(null);
       const data = await restaurantService.getRestaurants();
-      // Ensure data is an array
+
       if (Array.isArray(data)) {
-        setRestaurants(data);
+        // Simulate splitting data into "popular" and "friends' favorites"
+        const half = Math.ceil(data.length / 2);
+        setPopularRestaurants(data.slice(0, half));
+        setFriendsFavourites(data.slice(half));
       } else {
         console.error('Invalid data format:', data);
-        setRestaurants([]);
+        setPopularRestaurants([]);
+        setFriendsFavourites([]);
       }
     } catch (error: any) {
       console.error('Error loading restaurants:', error);
-      Alert.alert(
-        'Error',
-        'Failed to load restaurants. Please try again.',
-        [{ text: 'OK' }]
-      );
-      setRestaurants([]);
+      setError('Failed to load restaurants');
+      setPopularRestaurants([]);
+      setFriendsFavourites([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -113,55 +80,14 @@ export default function HomeScreen() {
     loadRestaurants();
   }, []);
 
-  useEffect(() => {
-    if (!loading && restaurants.length > 0) {
-      // Hero section entrance animation
-      Animated.parallel([
-        Animated.timing(heroFadeAnim, {
-          toValue: 1,
-          duration: 800,
-          useNativeDriver: true,
-        }),
-        Animated.spring(heroSlideAnim, {
-          toValue: 0,
-          tension: 50,
-          friction: 8,
-          useNativeDriver: true,
-        }),
-        Animated.spring(ctaScaleAnim, {
-          toValue: 1,
-          tension: 50,
-          friction: 7,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    }
-  }, [loading, restaurants]);
-
   const handleRefresh = () => {
     setRefreshing(true);
     loadRestaurants();
   };
 
   const handleRestaurantPress = (restaurant: Restaurant) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     router.push(`/restaurant/${restaurant.id}`);
-  };
-
-  const handleLikePress = async (restaurant: Restaurant) => {
-    try {
-      const result = await restaurantService.toggleLike(restaurant.id);
-      // Update local state
-      setRestaurants(prev =>
-        prev.map(r =>
-          r.id === restaurant.id
-            ? { ...r, is_liked: result.is_liked }
-            : r
-        )
-      );
-    } catch (error: any) {
-      console.error('Error toggling like:', error);
-      Alert.alert('Error', 'Failed to update like. Please try again.');
-    }
   };
 
   const handleQuickPickPress = () => {
@@ -169,53 +95,58 @@ export default function HomeScreen() {
     router.push('/(tabs)/quick-pick');
   };
 
-  // Personalized insights (defined after handleQuickPickPress)
-  const insights = [
-    {
-      id: '1',
-      type: 'pattern' as const,
-      icon: '📊',
-      title: 'Your Pattern',
-      message: 'You usually pick Mediterranean on Fridays!',
-    },
-    {
-      id: '2',
-      type: 'suggestion' as const,
-      icon: '💡',
-      title: 'Try Quick Pick',
-      message: "You haven't used Quick Pick this week. Discover your perfect spot!",
-      actionLabel: 'Quick Pick Now',
-      onAction: handleQuickPickPress,
-    },
-  ];
-
   const handleMoodPress = (moodId: string) => {
-    setSelectedMood(selectedMood === moodId ? null : moodId);
-    // Navigate to Quick Pick with mood pre-selected
-    setTimeout(() => {
-      router.push('/(tabs)/quick-pick');
-    }, 300);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    // In a real app, would pass mood as parameter to quick-pick
+    router.push('/(tabs)/quick-pick');
   };
+
+  const handleSeeAllPopular = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push('/(tabs)/search');
+  };
+
+  const handleSeeAllFriends = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push('/(tabs)/friends');
+  };
+
+  const firstName = user?.first_name || 'Friend';
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>Loading restaurants...</Text>
+      <View style={styles.container}>
+        <StatusBar barStyle="dark-content" backgroundColor={colors.white} />
+        <View style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
+          <Text style={styles.greeting}>Hey, {firstName}! 👋</Text>
+        </View>
+        <ScrollView
+          style={styles.scrollView}
+          showsVerticalScrollIndicator={false}
+          scrollEnabled={false}
+        >
+          <View style={styles.skeletonContainer}>
+            <LoadingSkeleton width="80%" height={32} style={{ marginBottom: spacing.lg }} />
+            <LoadingSkeleton width="100%" height={120} style={{ marginBottom: spacing.xxxl }} />
+            <LoadingSkeleton width="60%" height={24} style={{ marginBottom: spacing.lg }} />
+            <LoadingSkeleton width="100%" height={180} style={{ marginBottom: spacing.xl }} />
+          </View>
+        </ScrollView>
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
-        <Text style={styles.logo}>Halalist</Text>
-        <StreakBadge streak={quickPickStreak} size="small" />
-      </View>
+      <StatusBar barStyle="dark-content" backgroundColor={colors.white} />
 
-      {/* Live Activity Feed - FOMO Section */}
-      <LiveActivityFeed />
+      {/* Header with Greeting */}
+      <View style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
+        <View>
+          <Text style={styles.greeting}>Hey, {firstName}! 👋</Text>
+          <Text style={styles.subtitle}>Ready to find your next spot?</Text>
+        </View>
+      </View>
 
       <ScrollView
         style={styles.scrollView}
@@ -228,199 +159,454 @@ export default function HomeScreen() {
           />
         }
       >
-        {refreshing && <FoodPullToRefresh refreshing={refreshing} />}
+        {/* Quick Pick CTA Card */}
+        <TouchableOpacity
+          style={styles.quickPickCard}
+          onPress={handleQuickPickPress}
+          activeOpacity={0.9}
+        >
+          <View style={styles.quickPickContent}>
+            <Text style={styles.quickPickTitle}>Can't decide where to eat?</Text>
+            <Text style={styles.quickPickSubtitle}>Let AI pick for you ⚡</Text>
+          </View>
+        </TouchableOpacity>
 
-        {/* Daily Challenges Section */}
-        <DailyChallenge
-          challenges={dailyChallenges}
-          onChallengePress={(id) => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            // Handle challenge press - could navigate to relevant screen
-            if (id === '1') {
-              handleQuickPickPress();
-            }
-          }}
-        />
-
-        {/* Personalized Insights */}
-        {insights.map((insight) => (
-          <PersonalizedInsight key={insight.id} insight={insight} />
-        ))}
-
-        {/* Mood Selection Section */}
+        {/* Mood Section */}
         <View style={styles.moodSection}>
-          <Text style={styles.moodTitle}>What's the mood, Abdullah?</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.moodContainer}
-          >
-            {MOODS.map((mood) => (
-              <MoodCard
-                key={mood.id}
-                mood={mood.label}
-                icon={mood.icon}
-                color={mood.color}
-                friendCount={mood.friendCount}
-                selected={selectedMood === mood.id}
+          <Text style={styles.sectionTitle}>What's the vibe?</Text>
+          <FlatList
+            data={MOODS}
+            renderItem={({ item: mood }) => (
+              <TouchableOpacity
+                style={styles.moodCard}
                 onPress={() => handleMoodPress(mood.id)}
-              />
-            ))}
-          </ScrollView>
+                activeOpacity={0.8}
+              >
+                <Text style={styles.moodEmoji}>{mood.icon}</Text>
+                <Text style={styles.moodLabel}>{mood.label}</Text>
+              </TouchableOpacity>
+            )}
+            keyExtractor={(item) => item.id}
+            scrollEnabled={false}
+            numColumns={3}
+            columnWrapperStyle={styles.moodRow}
+            contentContainerStyle={styles.moodList}
+          />
         </View>
 
-        {/* Restaurant Feed */}
-        <View style={styles.feedSection}>
-          <Text style={styles.sectionTitle}>Your Top Picks for Lunch</Text>
-          {!restaurants || restaurants.length === 0 ? (
-            <EmptyState
-              icon="🍽️"
-              title="No Restaurants Yet"
-              message="We're working on adding more amazing halal spots near you!"
-            />
+        {/* Popular Near You Section */}
+        <View style={styles.section}>
+          <SectionHeader
+            title="Popular Near You"
+            actionText="See All"
+            onAction={handleSeeAllPopular}
+            style={styles.sectionHeader}
+          />
+          {popularRestaurants.length === 0 ? (
+            <View style={styles.emptyMessage}>
+              <Text style={styles.emptyText}>No restaurants found</Text>
+            </View>
           ) : (
-            restaurants.map((restaurant) => (
-              <RestaurantCard
-                key={restaurant.id}
-                restaurant={restaurant}
-                onPress={() => handleRestaurantPress(restaurant)}
-                onLikePress={() => handleLikePress(restaurant)}
-              />
-            ))
+            <FlatList
+              data={popularRestaurants}
+              renderItem={({ item: restaurant }) => (
+                <MiniRestaurantCard
+                  restaurant={restaurant}
+                  onPress={() => handleRestaurantPress(restaurant)}
+                />
+              )}
+              keyExtractor={(item) => `popular-${item.id}`}
+              scrollEnabled={false}
+              numColumns={2}
+              columnWrapperStyle={styles.restaurantRow}
+              contentContainerStyle={styles.restaurantGrid}
+            />
           )}
         </View>
+
+        {/* Friends' Favorites Section */}
+        <View style={styles.section}>
+          <SectionHeader
+            title="Friends' Picks 👥"
+            actionText="See All"
+            onAction={handleSeeAllFriends}
+            style={styles.sectionHeader}
+          />
+          {friendsFavourites.length === 0 ? (
+            <View style={styles.emptyMessage}>
+              <Text style={styles.emptyText}>No restaurants found</Text>
+            </View>
+          ) : (
+            <FlatList
+              data={friendsFavourites}
+              renderItem={({ item: restaurant }) => (
+                <MiniRestaurantCard
+                  restaurant={restaurant}
+                  onPress={() => handleRestaurantPress(restaurant)}
+                  friendName="Your friend"
+                />
+              )}
+              keyExtractor={(item) => `friends-${item.id}`}
+              scrollEnabled={false}
+              numColumns={2}
+              columnWrapperStyle={styles.restaurantRow}
+              contentContainerStyle={styles.restaurantGrid}
+            />
+          )}
+        </View>
+
+        {/* Bottom Padding */}
+        <View style={{ height: spacing.xxxl }} />
       </ScrollView>
     </View>
+  );
+}
+
+/**
+ * Mini Restaurant Card Component
+ * Inline component for horizontal scrolling cards
+ */
+interface MiniRestaurantCardProps {
+  restaurant: Restaurant;
+  onPress: () => void;
+  friendName?: string;
+}
+
+function MiniRestaurantCard({
+  restaurant,
+  onPress,
+  friendName,
+}: MiniRestaurantCardProps) {
+  const getPhotoUrl = () => {
+    if (restaurant.photos && Array.isArray(restaurant.photos) && restaurant.photos.length > 0) {
+      const photo = restaurant.photos[0];
+      return photo && typeof photo === 'string'
+        ? photo
+        : 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400';
+    }
+    return 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400';
+  };
+
+  const renderStars = (rating: number | string | undefined) => {
+    const numRating = typeof rating === 'string' ? parseFloat(rating) : rating || 0;
+    if (isNaN(numRating) || numRating === 0) return '⭐';
+
+    const fullStars = Math.floor(numRating);
+    const hasHalfStar = numRating % 1 >= 0.5;
+    const stars = [];
+
+    for (let i = 0; i < fullStars; i++) {
+      stars.push('⭐');
+    }
+    if (hasHalfStar && stars.length < 5) {
+      stars.push('⭐');
+    }
+
+    return stars.join('') || '⭐';
+  };
+
+  const getHalalBadgeColor = (type: string) => {
+    switch (type) {
+      case 'hand_slaughter':
+        return colors.halalHand;
+      case 'machine_slaughter':
+        return colors.halalMachine;
+      case 'halal_certified':
+        return colors.halalCertified;
+      case 'muslim_owned':
+        return colors.halalMuslimOwned;
+      default:
+        return colors.primary;
+    }
+  };
+
+  const cuisine = restaurant.cuisine_types?.[0] || 'Halal';
+
+  return (
+    <TouchableOpacity
+      style={styles.miniCard}
+      onPress={onPress}
+      activeOpacity={0.85}
+    >
+      {/* Photo Placeholder */}
+      <View style={styles.miniPhotoContainer}>
+        {getPhotoUrl() ? (
+          <View
+            style={[
+              styles.miniPhoto,
+              {
+                backgroundColor: colors.primaryLight,
+              },
+            ]}
+          >
+            <Text style={styles.photoEmoji}>📷</Text>
+          </View>
+        ) : (
+          <View
+            style={[
+              styles.miniPhoto,
+              { backgroundColor: colors.primaryLight },
+            ]}
+          >
+            <Text style={styles.photoEmoji}>🍽️</Text>
+          </View>
+        )}
+      </View>
+
+      {/* Restaurant Info */}
+      <View style={styles.miniInfoContainer}>
+        <Text style={styles.miniName} numberOfLines={2}>
+          {restaurant.name}
+        </Text>
+
+        <Text style={styles.miniCuisine} numberOfLines={1}>
+          {cuisine}
+        </Text>
+
+        {/* Rating */}
+        <View style={styles.miniRatingContainer}>
+          <Text style={styles.miniStars}>{renderStars(restaurant.average_rating)}</Text>
+          <Text style={styles.miniRatingText}>
+            {typeof restaurant.average_rating === 'number'
+              ? restaurant.average_rating.toFixed(1)
+              : '0.0'}
+          </Text>
+        </View>
+
+        {/* Halal Badge */}
+        <View
+          style={[
+            styles.miniBadge,
+            { backgroundColor: getHalalBadgeColor(restaurant.halal_type) + '20' },
+          ]}
+        >
+          <View
+            style={[
+              styles.miniBadgeDot,
+              { backgroundColor: getHalalBadgeColor(restaurant.halal_type) },
+            ]}
+          />
+          <Text style={[styles.miniBadgeText, { color: getHalalBadgeColor(restaurant.halal_type) }]}>
+            Halal
+          </Text>
+        </View>
+
+        {/* Friend Badge */}
+        {friendName && (
+          <Text style={styles.friendBadge}>Liked by {friendName}</Text>
+        )}
+      </View>
+    </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: colors.background,
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 16,
-    color: colors.textSecondary,
+    backgroundColor: colors.white,
   },
   header: {
     backgroundColor: colors.white,
-    paddingBottom: 16,
-    paddingHorizontal: 20,
+    paddingBottom: spacing.xl,
+    paddingHorizontal: spacing.xl,
     borderBottomWidth: 0,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 3,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
   },
-  logo: {
-    fontSize: 32,
-    fontWeight: '900',
-    color: colors.primary,
-    letterSpacing: -0.5,
+  greeting: {
+    fontSize: 24,
+    fontWeight: fontWeight.bold,
+    color: colors.textPrimary,
+    marginBottom: spacing.sm,
+    letterSpacing: -0.3,
+  },
+  subtitle: {
+    fontSize: 14,
+    color: colors.textSecondary,
+    fontWeight: fontWeight.regular,
   },
   scrollView: {
     flex: 1,
   },
-  moodSection: {
-    paddingVertical: 24,
-    paddingHorizontal: 20,
-    backgroundColor: colors.white,
+  skeletonContainer: {
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xl,
   },
-  moodTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    marginBottom: 16,
-    letterSpacing: -0.5,
-  },
-  moodContainer: {
-    paddingRight: 20,
-  },
-  heroSection: {
-    backgroundColor: colors.secondary,
-    marginHorizontal: 16,
-    marginTop: 20,
-    marginBottom: 8,
-    borderRadius: 24,
-    overflow: 'hidden',
-    shadowColor: colors.black,
+
+  /* Quick Pick CTA Card */
+  quickPickCard: {
+    marginHorizontal: spacing.xl,
+    marginTop: spacing.lg,
+    marginBottom: spacing.xxxl,
+    paddingHorizontal: spacing.xxxl,
+    paddingVertical: spacing.xxxl,
+    backgroundColor: colors.primary,
+    borderRadius: borderRadius.lg,
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    elevation: 8,
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    elevation: 6,
   },
-  heroContent: {
-    padding: 32,
+  quickPickContent: {
     alignItems: 'center',
   },
-  heroEmoji: {
-    fontSize: 64,
-    marginBottom: 16,
-  },
-  heroTitle: {
-    fontSize: 36,
-    fontWeight: '900',
-    color: colors.white,
-    textAlign: 'center',
-    marginBottom: 12,
-    letterSpacing: -1,
-    lineHeight: 42,
-  },
-  heroSubtitle: {
-    fontSize: 17,
-    color: colors.textLight,
-    textAlign: 'center',
-    marginBottom: 28,
-    lineHeight: 24,
-    fontWeight: '500',
-  },
-  ctaButton: {
-    backgroundColor: colors.accent,
-    paddingHorizontal: 36,
-    paddingVertical: 18,
-    borderRadius: 20,
-    shadowColor: colors.accent,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  ctaButtonText: {
+  quickPickTitle: {
     fontSize: 18,
-    fontWeight: '800',
-    color: colors.secondary,
-    letterSpacing: 0.5,
+    fontWeight: fontWeight.bold,
+    color: colors.white,
+    marginBottom: spacing.sm,
+    textAlign: 'center',
   },
-  feedSection: {
-    paddingTop: 24,
-    paddingBottom: 32,
+  quickPickSubtitle: {
+    fontSize: 16,
+    fontWeight: fontWeight.semibold,
+    color: 'rgba(255, 255, 255, 0.9)',
+    textAlign: 'center',
+  },
+
+  /* Mood Section */
+  moodSection: {
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.xxl,
+    backgroundColor: colors.white,
   },
   sectionTitle: {
-    fontSize: 26,
-    fontWeight: '800',
+    fontSize: 18,
+    fontWeight: fontWeight.bold,
     color: colors.textPrimary,
-    marginHorizontal: 20,
-    marginBottom: 20,
-    letterSpacing: -0.5,
+    marginBottom: spacing.lg,
   },
-  emptyContainer: {
-    padding: 40,
+  moodList: {
+    paddingTop: spacing.sm,
+  },
+  moodRow: {
+    justifyContent: 'space-between',
+    marginBottom: spacing.lg,
+  },
+  moodCard: {
+    width: '30%',
+    aspectRatio: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderRadius: borderRadius.lg,
+    paddingVertical: spacing.lg,
+  },
+  moodEmoji: {
+    fontSize: 32,
+    marginBottom: spacing.md,
+  },
+  moodLabel: {
+    fontSize: 12,
+    fontWeight: fontWeight.semibold,
+    color: colors.textPrimary,
+    textAlign: 'center',
+  },
+
+  /* Sections */
+  section: {
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.xxl,
+  },
+  sectionHeader: {
+    marginBottom: spacing.xl,
+  },
+
+  /* Restaurant Grid */
+  restaurantRow: {
+    justifyContent: 'space-between',
+    marginBottom: spacing.lg,
+  },
+  restaurantGrid: {
+    paddingTop: spacing.sm,
+  },
+
+  /* Mini Restaurant Card */
+  miniCard: {
+    width: MINI_CARD_WIDTH,
+    backgroundColor: colors.white,
+    borderRadius: borderRadius.lg,
+    overflow: 'hidden',
+    shadowColor: colors.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  miniPhotoContainer: {
+    width: '100%',
+    height: 120,
+    backgroundColor: colors.background,
+  },
+  miniPhoto: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  photoEmoji: {
+    fontSize: 36,
+  },
+  miniInfoContainer: {
+    padding: spacing.md,
+  },
+  miniName: {
+    fontSize: 15,
+    fontWeight: fontWeight.bold,
+    color: colors.textPrimary,
+    marginBottom: spacing.xs,
+    height: 36,
+  },
+  miniCuisine: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginBottom: spacing.sm,
+    fontWeight: fontWeight.regular,
+  },
+  miniRatingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  miniStars: {
+    fontSize: 12,
+    marginRight: spacing.xs,
+  },
+  miniRatingText: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    fontWeight: fontWeight.medium,
+  },
+  miniBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    marginBottom: spacing.sm,
+  },
+  miniBadgeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: spacing.xs,
+  },
+  miniBadgeText: {
+    fontSize: 11,
+    fontWeight: fontWeight.semibold,
+  },
+  friendBadge: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    fontWeight: fontWeight.regular,
+  },
+
+  /* Empty States */
+  emptyMessage: {
+    paddingVertical: spacing.xxxl,
     alignItems: 'center',
   },
   emptyText: {
-    fontSize: 16,
+    fontSize: 14,
     color: colors.textSecondary,
+    fontWeight: fontWeight.regular,
   },
 });

@@ -25,14 +25,15 @@ export const friendsService = {
    * Get list of accepted friends
    */
   async getFriends(): Promise<Friendship[]> {
-    const response = await api.get<Friendship[]>(API_ENDPOINTS.FRIENDS);
+    const response = await api.get(API_ENDPOINTS.FRIENDS);
+    const data: any = response.data;
     // Handle paginated response or direct array
-    if (Array.isArray(response.data)) {
-      return response.data;
-    } else if (response.data?.results && Array.isArray(response.data.results)) {
-      return response.data.results;
+    if (Array.isArray(data)) {
+      return data;
+    } else if (data?.results && Array.isArray(data.results)) {
+      return data.results;
     } else {
-      console.error('Unexpected API response format:', response.data);
+      console.error('Unexpected API response format:', data);
       return [];
     }
   },
@@ -74,14 +75,15 @@ export const friendsService = {
    * Get pending friend requests
    */
   async getPendingRequests(): Promise<Friendship[]> {
-    const response = await api.get<Friendship[]>(`${API_ENDPOINTS.FRIENDS}pending/`);
+    const response = await api.get(`${API_ENDPOINTS.FRIENDS}pending/`);
+    const data: any = response.data;
     // Handle paginated response or direct array
-    if (Array.isArray(response.data)) {
-      return response.data;
-    } else if (response.data?.results && Array.isArray(response.data.results)) {
-      return response.data.results;
+    if (Array.isArray(data)) {
+      return data;
+    } else if (data?.results && Array.isArray(data.results)) {
+      return data.results;
     } else {
-      console.error('Unexpected API response format:', response.data);
+      console.error('Unexpected API response format:', data);
       return [];
     }
   },

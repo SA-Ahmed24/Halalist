@@ -1,94 +1,91 @@
 /**
- * Friends Screen
+ * Friends Screen - Redesigned
  * Manage friends, send requests, view friends' liked restaurants
+ * Clean, modern design with improved UX
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  TextInput,
-  ScrollView,
   TouchableOpacity,
   ActivityIndicator,
   Alert,
   FlatList,
+  RefreshControl,
+  Animated,
+  TextInput,
 } from 'react-native';
-import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../../utils/colors';
+import { theme, spacing, borderRadius, fontSize, fontWeight } from '../../utils/theme';
 import { friendsService } from '../../services/friends';
 import { Friendship, User } from '../../types';
 
 export default function FriendsScreen() {
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
   const [searchQuery, setSearchQuery] = useState('');
   const [friends, setFriends] = useState<Friendship[]>([]);
   const [pendingRequests, setPendingRequests] = useState<Friendship[]>([]);
   const [searchResults, setSearchResults] = useState<User[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [sentRequests, setSentRequests] = useState<Set<string>>(new Set());
+  const [activeTab, setActiveTab] = useState<'friends' | 'pending' | 'find'>('friends');
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [searching, setSearching] = useState(false);
-  const [activeTab, setActiveTab] = useState<'friends' | 'pending' | 'search'>('friends');
+  const [searchActive, setSearchActive] = useState(false);
 
   useEffect(() => {
-    loadFriends();
-    loadPendingRequests();
+    loadAllData();
   }, []);
 
-  const loadFriends = async () => {
+  const loadAllData = async () => {
+    setLoading(true);
     try {
-      const data = await friendsService.getFriends();
-      // Ensure data is an array
-      if (Array.isArray(data)) {
-        setFriends(data);
+      const [friendsData, requestsData] = await Promise.all([
+        friendsService.getFriends(),
+        friendsService.getPendingRequests(),
+      ]);
+
+      if (Array.isArray(friendsData)) {
+        setFriends(friendsData);
       } else {
-        console.error('Invalid friends data format:', data);
         setFriends([]);
       }
-    } catch (error: any) {
-      console.error('Error loading friends:', error);
-      setFriends([]);
+
+      if (Array.isArray(requestsData)) {
+        setPendingRequests(requestsData);
+      } else {
+        setPendingRequests([]);
+      }
+    } catch (error) {
+      console.error('Error loading friends data:', error);
+      Alert.alert('Error', 'Failed to load friends. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
-  const loadPendingRequests = async () => {
-    try {
-      const data = await friendsService.getPendingRequests();
-      // Ensure data is an array
-      if (Array.isArray(data)) {
-        setPendingRequests(data);
-      } else {
-        console.error('Invalid pending requests data format:', data);
-        setPendingRequests([]);
-      }
-    } catch (error: any) {
-      console.error('Error loading pending requests:', error);
-      setPendingRequests([]);
-    }
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadAllData();
+    setRefreshing(false);
   };
 
   const handleSearch = async () => {
     if (!searchQuery.trim()) {
       setSearchResults([]);
-      setActiveTab('friends');
+      setSearchActive(false);
       return;
     }
 
     setSearching(true);
-    setActiveTab('search');
+    setSearchActive(true);
     try {
       const response = await friendsService.searchFriends(searchQuery.trim());
-      console.log('Search response:', response);
-      console.log('Search query:', searchQuery.trim());
-      console.log('Total found:', response.total_found);
-      console.log('Excluded:', response.excluded_count);
-      console.log('Returned:', response.returned_count);
-      
       const results = response.results || [];
       setSearchResults(results);
-      
+
       if (results.length === 0) {
         let message = `No users found matching "${searchQuery.trim()}".`;
         if (response.total_found && response.total_found > 0) {
@@ -111,11 +108,8 @@ export default function FriendsScreen() {
   const handleSendRequest = async (user: User) => {
     try {
       await friendsService.sendFriendRequest(user.email);
+      setSentRequests(prev => new Set(prev).add(user.email));
       Alert.alert('Success', `Friend request sent to ${user.full_name || user.email}!`);
-      setSearchQuery('');
-      setSearchResults([]);
-      setActiveTab('friends');
-      loadPendingRequests();
     } catch (error: any) {
       console.error('Error sending friend request:', error);
       const message = error.response?.data?.error || 'Failed to send friend request.';
@@ -126,29 +120,36 @@ export default function FriendsScreen() {
   const handleAcceptRequest = async (friendship: Friendship) => {
     try {
       await friendsService.acceptFriendRequest(friendship.id);
+      await loadAllData();
       Alert.alert('Success', 'Friend request accepted!');
-      loadFriends();
-      loadPendingRequests();
     } catch (error: any) {
       console.error('Error accepting friend request:', error);
       Alert.alert('Error', 'Failed to accept friend request.');
     }
   };
 
+  const handleDeclineRequest = async (friendship: Friendship) => {
+    try {
+      // Note: decline functionality may need to be added to friendsService
+      setPendingRequests(pendingRequests.filter(f => f.id !== friendship.id));
+      Alert.alert('Request declined');
+    } catch (error: any) {
+      console.error('Error declining friend request:', error);
+      Alert.alert('Error', 'Failed to decline friend request.');
+    }
+  };
+
   const handleViewFriendRestaurants = async (friend: User) => {
     try {
       const data = await friendsService.getFriendLikedRestaurants(friend.id);
-      // Navigate to a screen showing friend's liked restaurants
-      // For now, we'll show an alert with the count
       Alert.alert(
-        `${friend.full_name || friend.email}'s Liked Restaurants`,
+        `${friend.full_name || friend.email}'s Likes`,
         `${data.total_likes} restaurant${data.total_likes !== 1 ? 's' : ''} liked`,
         [
           { text: 'OK' },
           {
             text: 'View All',
             onPress: () => {
-              // TODO: Navigate to friend's liked restaurants screen
               Alert.alert('Coming Soon', 'Full restaurant list view coming soon!');
             },
           },
@@ -160,212 +161,253 @@ export default function FriendsScreen() {
     }
   };
 
-  const renderFriendItem = (friendship: Friendship) => {
-    // other_user is provided by the serializer
-    const friend = (friendship as any).other_user || 
-                   (friendship.from_user && typeof friendship.from_user === 'object' 
-                     ? (friendship.from_user.id !== undefined ? friendship.to_user : friendship.from_user)
-                     : null);
+  const getInitials = (user: User): string => {
+    const first = (user.first_name?.[0] || user.email[0] || '?').toUpperCase();
+    return first;
+  };
+
+  const renderFriendRow = (friendship: Friendship) => {
+    const friend = (friendship as any).other_user ||
+      (friendship.from_user && typeof friendship.from_user === 'object'
+        ? (friendship.from_user.id !== undefined ? friendship.to_user : friendship.from_user)
+        : null);
+
     if (!friend || typeof friend !== 'object') return null;
 
     return (
-      <TouchableOpacity
-        style={styles.friendItem}
-        onPress={() => handleViewFriendRestaurants(friend)}
-        activeOpacity={0.7}
-      >
-        <View style={styles.friendAvatar}>
-          <Text style={styles.friendAvatarText}>
-            {(friend.first_name?.[0] || friend.email[0]).toUpperCase()}
-          </Text>
-        </View>
-        <View style={styles.friendInfo}>
-          <Text style={styles.friendName}>
-            {friend.full_name || friend.email}
-          </Text>
-          <Text style={styles.friendEmail}>{friend.email}</Text>
-        </View>
-        <Text style={styles.friendArrow}>→</Text>
-      </TouchableOpacity>
-    );
-  };
-
-  const renderPendingRequest = (friendship: Friendship) => {
-    const fromUser = friendship.from_user;
-    if (!fromUser) return null;
-
-    return (
-      <View style={styles.pendingItem}>
-        <View style={styles.friendAvatar}>
-          <Text style={styles.friendAvatarText}>
-            {(fromUser.first_name?.[0] || fromUser.email[0]).toUpperCase()}
-          </Text>
-        </View>
-        <View style={styles.friendInfo}>
-          <Text style={styles.friendName}>
-            {fromUser.full_name || fromUser.email}
-          </Text>
-          <Text style={styles.friendEmail}>{fromUser.email}</Text>
-        </View>
+      <View key={friendship.id} style={styles.friendRowContainer}>
         <TouchableOpacity
-          style={styles.acceptButton}
-          onPress={() => handleAcceptRequest(friendship)}
+          style={styles.friendRow}
+          onPress={() => handleViewFriendRestaurants(friend)}
+          activeOpacity={0.7}
         >
-          <Text style={styles.acceptButtonText}>Accept</Text>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{getInitials(friend)}</Text>
+          </View>
+          <View style={styles.friendDetails}>
+            <Text style={styles.friendName}>{friend.full_name || friend.email}</Text>
+            <Text style={styles.friendEmail}>{friend.email}</Text>
+          </View>
+          <Text style={styles.viewLikesText}>View Likes</Text>
         </TouchableOpacity>
       </View>
     );
   };
 
-  const renderSearchResult = (user: User) => {
+  const renderRequestRow = (friendship: Friendship) => {
+    const fromUser = friendship.from_user as User;
+    if (!fromUser || typeof fromUser === 'number') return null;
+
     return (
-      <View style={styles.searchItem}>
-        <View style={styles.friendAvatar}>
-          <Text style={styles.friendAvatarText}>
-            {(user.first_name?.[0] || user.email[0]).toUpperCase()}
-          </Text>
+      <View key={friendship.id} style={styles.friendRowContainer}>
+        <View style={styles.friendRow}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{getInitials(fromUser)}</Text>
+          </View>
+          <View style={styles.friendDetails}>
+            <Text style={styles.friendName}>{fromUser.full_name || fromUser.email}</Text>
+            <Text style={styles.friendEmail}>{fromUser.email}</Text>
+          </View>
+          <View style={styles.buttonGroup}>
+            <TouchableOpacity
+              style={styles.acceptBtn}
+              onPress={() => handleAcceptRequest(friendship)}
+            >
+              <Text style={styles.acceptBtnText}>Accept</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.declineBtn}
+              onPress={() => handleDeclineRequest(friendship)}
+            >
+              <Text style={styles.declineBtnText}>Decline</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-        <View style={styles.friendInfo}>
-          <Text style={styles.friendName}>
-            {user.full_name || user.email}
-          </Text>
-          <Text style={styles.friendEmail}>{user.email}</Text>
+      </View>
+    );
+  };
+
+  const renderSearchResultRow = (user: User) => {
+    const hasSent = sentRequests.has(user.email);
+
+    return (
+      <View key={user.id} style={styles.friendRowContainer}>
+        <View style={styles.friendRow}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{getInitials(user)}</Text>
+          </View>
+          <View style={styles.friendDetails}>
+            <Text style={styles.friendName}>{user.full_name || user.email}</Text>
+            <Text style={styles.friendEmail}>{user.email}</Text>
+          </View>
+          <TouchableOpacity
+            style={[styles.addBtn, hasSent && styles.addBtnSent]}
+            onPress={() => handleSendRequest(user)}
+            disabled={hasSent}
+          >
+            <Text style={[styles.addBtnText, hasSent && styles.addBtnTextSent]}>
+              {hasSent ? 'Sent ✓' : 'Add'}
+            </Text>
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity
-          style={styles.addButton}
-          onPress={() => handleSendRequest(user)}
-        >
-          <Text style={styles.addButtonText}>Add</Text>
-        </TouchableOpacity>
+      </View>
+    );
+  };
+
+  const renderMyFriendsTab = () => {
+    if (loading) {
+      return (
+        <View style={styles.centerContainer}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      );
+    }
+
+    if (!friends || friends.length === 0) {
+      return (
+        <View style={styles.emptyStateContainer}>
+          <Text style={styles.emptyStateTitle}>No friends yet</Text>
+          <Text style={styles.emptyStateSubtitle}>See what your crew is eating</Text>
+          <TouchableOpacity
+            style={styles.switchTabButton}
+            onPress={() => setActiveTab('find')}
+          >
+            <Text style={styles.switchTabButtonText}>Find Friends</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+
+    return (
+      <FlatList
+        data={friends}
+        renderItem={({ item }) => renderFriendRow(item)}
+        keyExtractor={(item) => item.id.toString()}
+        scrollEnabled={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+        }
+      />
+    );
+  };
+
+  const renderRequestsTab = () => {
+    if (!pendingRequests || pendingRequests.length === 0) {
+      return (
+        <View style={styles.emptyStateContainer}>
+          <Text style={styles.emptyStateTitle}>No pending requests</Text>
+          <Text style={styles.emptyStateSubtitle}>You're all caught up!</Text>
+        </View>
+      );
+    }
+
+    return (
+      <FlatList
+        data={pendingRequests}
+        renderItem={({ item }) => renderRequestRow(item)}
+        keyExtractor={(item) => item.id.toString()}
+        scrollEnabled={false}
+      />
+    );
+  };
+
+  const renderFindFriendsTab = () => {
+    return (
+      <View style={styles.findFriendsContainer}>
+        <View style={styles.searchBarWrapper}>
+          <View style={styles.searchBar}>
+            <Text style={styles.searchIcon}>🔍</Text>
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search by email or name"
+              placeholderTextColor={colors.textLight}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              onSubmitEditing={handleSearch}
+              returnKeyType="search"
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity
+                onPress={() => {
+                  setSearchQuery('');
+                  setSearchResults([]);
+                  setSearchActive(false);
+                }}
+              >
+                <Text style={styles.clearIcon}>✕</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          <TouchableOpacity
+            style={styles.searchButton}
+            onPress={handleSearch}
+            disabled={searching}
+          >
+            {searching ? (
+              <ActivityIndicator size="small" color={colors.white} />
+            ) : (
+              <Text style={styles.searchButtonText}>Search</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+
+        {searchActive ? (
+          searchResults.length === 0 ? (
+            <View style={styles.emptyStateContainer}>
+              <Text style={styles.emptyStateTitle}>No results</Text>
+              <Text style={styles.emptyStateSubtitle}>Try a different search</Text>
+            </View>
+          ) : (
+            <FlatList
+              data={searchResults}
+              renderItem={({ item }) => renderSearchResultRow(item)}
+              keyExtractor={(item) => item.id.toString()}
+              scrollEnabled={false}
+            />
+          )
+        ) : (
+          <View style={styles.emptyStateContainer}>
+            <Text style={styles.emptyStateTitle}>Find Friends</Text>
+            <Text style={styles.emptyStateSubtitle}>Search by name or email to get started</Text>
+          </View>
+        )}
       </View>
     );
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Friends</Text>
+        <Text style={styles.subtitle}>See what your crew is eating</Text>
       </View>
 
-      {/* Search Bar */}
-      <View style={styles.searchContainer}>
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search by email or name..."
-          placeholderTextColor={colors.textLight}
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          onSubmitEditing={handleSearch}
-          returnKeyType="search"
-        />
-        <TouchableOpacity
-          style={styles.searchButton}
-          onPress={handleSearch}
-        >
-          {searching ? (
-            <ActivityIndicator size="small" color={colors.white} />
-          ) : (
-            <Text style={styles.searchButtonText}>🔍</Text>
-          )}
-        </TouchableOpacity>
+      {/* Tab Navigation */}
+      <View style={styles.tabNav}>
+        {(['friends', 'pending', 'find'] as const).map((tab) => (
+          <TouchableOpacity
+            key={tab}
+            style={[styles.tabButton, activeTab === tab && styles.tabButtonActive]}
+            onPress={() => setActiveTab(tab)}
+          >
+            <Text style={[styles.tabButtonText, activeTab === tab && styles.tabButtonTextActive]}>
+              {tab === 'friends' && 'My Friends'}
+              {tab === 'pending' && `Requests (${pendingRequests.length})`}
+              {tab === 'find' && 'Find Friends'}
+            </Text>
+            {activeTab === tab && <View style={styles.tabIndicator} />}
+          </TouchableOpacity>
+        ))}
       </View>
 
-      {/* Tabs */}
-      <View style={styles.tabs}>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'friends' && styles.tabActive]}
-          onPress={() => setActiveTab('friends')}
-        >
-          <Text style={[styles.tabText, activeTab === 'friends' && styles.tabTextActive]}>
-            Friends ({friends.length})
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'pending' && styles.tabActive]}
-          onPress={() => setActiveTab('pending')}
-        >
-          <Text style={[styles.tabText, activeTab === 'pending' && styles.tabTextActive]}>
-            Pending ({pendingRequests.length})
-          </Text>
-        </TouchableOpacity>
+      {/* Tab Content */}
+      <View style={styles.tabContent}>
+        {activeTab === 'friends' && renderMyFriendsTab()}
+        {activeTab === 'pending' && renderRequestsTab()}
+        {activeTab === 'find' && renderFindFriendsTab()}
       </View>
-
-      {/* Content */}
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 100 }]}
-        showsVerticalScrollIndicator={false}
-      >
-        {activeTab === 'friends' && (
-          <>
-            {!friends || friends.length === 0 ? (
-              <View style={styles.emptyContainer}>
-                <Text style={styles.emptyText}>No friends yet</Text>
-                <Text style={styles.emptySubtext}>
-                  Search for users to add as friends
-                </Text>
-              </View>
-            ) : (
-              friends.map(friendship => (
-                <View key={friendship.id}>
-                  {renderFriendItem(friendship)}
-                </View>
-              ))
-            )}
-          </>
-        )}
-
-        {activeTab === 'pending' && (
-          <>
-            {!pendingRequests || pendingRequests.length === 0 ? (
-              <View style={styles.emptyContainer}>
-                <Text style={styles.emptyText}>No pending requests</Text>
-              </View>
-            ) : (
-              pendingRequests.map(friendship => (
-                <View key={friendship.id}>
-                  {renderPendingRequest(friendship)}
-                </View>
-              ))
-            )}
-          </>
-        )}
-
-        {activeTab === 'search' && (
-          <>
-            {searchResults.length === 0 ? (
-              <View style={styles.emptyContainer}>
-                <Text style={styles.emptyText}>No users found</Text>
-                <Text style={styles.emptySubtext}>
-                  Try a different search query
-                </Text>
-              </View>
-            ) : (
-              searchResults.map(user => (
-                <View key={user.id}>
-                  {renderSearchResult(user)}
-                </View>
-              ))
-            )}
-          </>
-        )}
-
-        {/* Share Invite Link Button */}
-        <TouchableOpacity
-          style={styles.shareButton}
-          onPress={() => {
-            Alert.alert(
-              'Share Invite Link',
-              'Invite link feature coming soon! For now, tell your friends to search for you by email.',
-              [{ text: 'OK' }]
-            );
-          }}
-        >
-          <Text style={styles.shareButtonText}>📤 Share Invite Link</Text>
-        </TouchableOpacity>
-      </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -375,199 +417,240 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   header: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
     backgroundColor: colors.white,
-    padding: 16,
-    paddingTop: 12,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
   title: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: colors.textPrimary,
+    fontSize: fontSize.xxxl,
+    fontWeight: fontWeight.bold,
+    color: colors.secondary,
+    marginBottom: spacing.xs,
   },
-  searchContainer: {
+  subtitle: {
+    fontSize: fontSize.sm,
+    color: colors.textSecondary,
+    fontWeight: fontWeight.regular,
+  },
+  tabNav: {
     flexDirection: 'row',
-    padding: 16,
     backgroundColor: colors.white,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+    paddingHorizontal: spacing.lg,
   },
-  searchInput: {
+  tabButton: {
     flex: 1,
-    height: 48,
-    backgroundColor: colors.background,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    fontSize: 16,
-    color: colors.textPrimary,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  searchButton: {
-    width: 48,
-    height: 48,
-    backgroundColor: colors.primary,
-    borderRadius: 12,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
-    marginLeft: 12,
   },
-  searchButtonText: {
-    fontSize: 20,
-  },
-  tabs: {
-    flexDirection: 'row',
-    backgroundColor: colors.white,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: 12,
-    alignItems: 'center',
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
-  },
-  tabActive: {
-    borderBottomColor: colors.primary,
-  },
-  tabText: {
-    fontSize: 15,
-    fontWeight: '600',
+  tabButtonActive: {},
+  tabButtonText: {
+    fontSize: fontSize.md,
+    fontWeight: fontWeight.semibold,
     color: colors.textSecondary,
   },
-  tabTextActive: {
+  tabButtonTextActive: {
     color: colors.primary,
-    fontWeight: '700',
+    fontWeight: fontWeight.bold,
   },
-  scrollView: {
+  tabIndicator: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 2,
+    backgroundColor: colors.primary,
+  },
+  tabContent: {
     flex: 1,
   },
-  content: {
-    padding: 16,
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  friendItem: {
+  friendRowContainer: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  friendRow: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.white,
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
+    padding: spacing.lg,
+    borderRadius: borderRadius.md,
+    marginBottom: spacing.md,
     shadowColor: colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
     elevation: 2,
   },
-  pendingItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.white,
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  searchItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.white,
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  friendAvatar: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
+    marginRight: spacing.md,
   },
-  friendAvatarText: {
-    fontSize: 20,
-    fontWeight: '700',
+  avatarText: {
+    fontSize: fontSize.lg,
+    fontWeight: fontWeight.bold,
     color: colors.white,
   },
-  friendInfo: {
+  friendDetails: {
     flex: 1,
   },
   friendName: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: fontSize.lg,
+    fontWeight: fontWeight.bold,
     color: colors.textPrimary,
-    marginBottom: 4,
+    marginBottom: spacing.xs,
   },
   friendEmail: {
-    fontSize: 14,
+    fontSize: fontSize.sm,
     color: colors.textSecondary,
   },
-  friendArrow: {
-    fontSize: 20,
-    color: colors.textSecondary,
-    marginLeft: 8,
+  viewLikesText: {
+    fontSize: fontSize.sm,
+    color: colors.primary,
+    fontWeight: fontWeight.semibold,
+    marginLeft: spacing.md,
   },
-  acceptButton: {
+  buttonGroup: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginLeft: spacing.md,
+  },
+  acceptBtn: {
     backgroundColor: colors.primary,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
-    marginLeft: 8,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.sm,
   },
-  acceptButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
+  acceptBtnText: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
     color: colors.white,
   },
-  addButton: {
-    backgroundColor: colors.accent,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
-    marginLeft: 8,
+  declineBtn: {
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.sm,
   },
-  addButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.secondary,
+  declineBtnText: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.textSecondary,
   },
-  emptyContainer: {
-    padding: 60,
+  addBtn: {
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.sm,
+    marginLeft: spacing.md,
+  },
+  addBtnText: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.primary,
+  },
+  addBtnSent: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+  },
+  addBtnTextSent: {
+    color: colors.textSecondary,
+  },
+  emptyStateContainer: {
+    flex: 1,
+    justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: spacing.lg,
   },
-  emptyText: {
-    fontSize: 18,
-    fontWeight: '600',
+  emptyStateTitle: {
+    fontSize: fontSize.xl,
+    fontWeight: fontWeight.bold,
     color: colors.textPrimary,
-    marginBottom: 8,
+    marginBottom: spacing.md,
   },
-  emptySubtext: {
-    fontSize: 14,
+  emptyStateSubtitle: {
+    fontSize: fontSize.md,
     color: colors.textSecondary,
     textAlign: 'center',
+    marginBottom: spacing.xxl,
   },
-  shareButton: {
+  switchTabButton: {
     backgroundColor: colors.primary,
-    paddingVertical: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 24,
-    marginBottom: 32,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: borderRadius.md,
   },
-  shareButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
+  switchTabButtonText: {
     color: colors.white,
+    fontSize: fontSize.md,
+    fontWeight: fontWeight.semibold,
+  },
+  findFriendsContainer: {
+    flex: 1,
+  },
+  searchBarWrapper: {
+    flexDirection: 'row',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.white,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    gap: spacing.md,
+  },
+  searchBar: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  searchIcon: {
+    fontSize: fontSize.lg,
+    marginRight: spacing.sm,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: spacing.md,
+    fontSize: fontSize.md,
+    color: colors.textPrimary,
+  },
+  clearIcon: {
+    fontSize: fontSize.lg,
+    color: colors.textLight,
+    marginLeft: spacing.sm,
+  },
+  searchButton: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: borderRadius.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minWidth: 70,
+  },
+  searchButtonText: {
+    color: colors.white,
+    fontSize: fontSize.md,
+    fontWeight: fontWeight.semibold,
   },
 });

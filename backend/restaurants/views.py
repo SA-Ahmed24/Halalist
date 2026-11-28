@@ -5,6 +5,7 @@ from rest_framework.response import Response
 from django.db.models import Q
 from .models import Restaurant, Like
 from .serializers import RestaurantSerializer, LikeSerializer
+from analytics.models import RestaurantEvent
 
 
 class RestaurantListView(generics.ListAPIView):
@@ -85,12 +86,12 @@ def toggle_like(request, restaurant_id):
             {'error': 'Restaurant not found'},
             status=status.HTTP_404_NOT_FOUND
         )
-    
+
     like, created = Like.objects.get_or_create(
         user=request.user,
         restaurant=restaurant
     )
-    
+
     if not created:
         # Like already exists, remove it
         like.delete()
@@ -98,9 +99,39 @@ def toggle_like(request, restaurant_id):
     else:
         # Like was created
         is_liked = True
-    
+
     return Response({
         'is_liked': is_liked,
         'restaurant_id': restaurant_id,
         'like_count': restaurant.likes.count()
     }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def direction_click(request, restaurant_id):
+    """
+    Log a direction click event when user clicks to get directions.
+    Creates a RestaurantEvent with event_type='direction_click'.
+    """
+    try:
+        restaurant = Restaurant.objects.get(id=restaurant_id)
+    except Restaurant.DoesNotExist:
+        return Response(
+            {'error': 'Restaurant not found'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+    # Log the direction click event
+    RestaurantEvent.objects.create(
+        restaurant=restaurant,
+        event_type='direction_click',
+        user=request.user,
+        metadata={'timestamp': str(request.data.get('timestamp', ''))}
+    )
+
+    return Response({
+        'success': True,
+        'message': 'Direction click logged successfully',
+        'restaurant_id': restaurant_id
+    }, status=status.HTTP_201_CREATED)

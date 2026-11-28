@@ -96,7 +96,7 @@ export default function RestaurantCard({
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Text style={styles.likeIcon}>
-            {restaurant.is_liked === true || restaurant.is_liked === 'true' ? '❤️' : '🤍'}
+            {!!restaurant.is_liked ? '❤️' : '🤍'}
           </Text>
         </TouchableOpacity>
         {/* Friends who liked */}
@@ -169,10 +169,7 @@ export default function RestaurantCard({
                 {renderStars(restaurant.average_rating)}
               </Text>
               <Text style={styles.rating}>
-                {typeof restaurant.average_rating === 'number' 
-                  ? restaurant.average_rating.toFixed(1)
-                  : parseFloat(restaurant.average_rating?.toString() || '0').toFixed(1)
-                } ({restaurant.review_count || 0})
+                {(Number(restaurant.average_rating) || 0).toFixed(1)} ({restaurant.review_count || 0})
               </Text>
             </View>
             <Text style={styles.priceRange}>

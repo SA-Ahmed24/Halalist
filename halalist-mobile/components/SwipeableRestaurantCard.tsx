@@ -45,7 +45,7 @@ export default function SwipeableRestaurantCard({
 }: SwipeableRestaurantCardProps) {
   const [showFriendsModal, setShowFriendsModal] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
-  const [isLiked, setIsLiked] = useState(restaurant.is_liked === true || restaurant.is_liked === 'true');
+  const [isLiked, setIsLiked] = useState(!!restaurant.is_liked);
   
   // Entrance animation
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -87,7 +87,7 @@ export default function SwipeableRestaurantCard({
   }, []);
 
   useEffect(() => {
-    setIsLiked(restaurant.is_liked === true || restaurant.is_liked === 'true');
+    setIsLiked(!!restaurant.is_liked);
   }, [restaurant.is_liked]);
 
   const panResponder = useRef(
@@ -351,10 +351,7 @@ export default function SwipeableRestaurantCard({
                 {renderStars(restaurant.average_rating)}
               </Text>
               <Text style={styles.rating}>
-                {typeof restaurant.average_rating === 'number' 
-                  ? restaurant.average_rating.toFixed(1)
-                  : parseFloat(restaurant.average_rating?.toString() || '0').toFixed(1)
-                } ({restaurant.review_count || 0})
+                {(Number(restaurant.average_rating) || 0).toFixed(1)} ({restaurant.review_count || 0})
               </Text>
             </View>
             <Text style={styles.priceRange}>
